@@ -14,7 +14,6 @@ from app.repositories.order_repository import OrderRepository
 from app.repositories.promo_code_repository import PromoCodeRepository
 from app.repositories.screening_repository import ScreeningRepository
 from app.services.event_recorder import EventRecorder
-from app.services.seat_service import ensure_on_sale, ensure_seats_exist
 
 log = logging.getLogger(__name__)
 
@@ -61,15 +60,15 @@ class OrderService:
         """Buy seats the user holds. Payment is simulated: the order is paid as soon as it's saved."""
         now = datetime.now(UTC)
         screening = await self.screenings.get(screening_id)
-        ensure_on_sale(screening, now)
+        screening.ensure_on_sale(now)
         hall = await self.halls.get(screening.hall_id)
-        ensure_seats_exist(hall, seats)
+        hall.ensure_seats_exist(seats)
 
         holders = await self.holds.holders(screening.id, seats)
         not_held = [seat for seat in seats if holders.get(seat) != user.id]
         if not_held:
             raise Conflict(
-                "Hold the seats before buying them; holds expire after 10 minutes",
+                f"Hold the seats before buying them; holds expire after {self.holds.ttl // 60} minutes",
                 code="seats_not_held",
                 details={"seats": not_held},
             )

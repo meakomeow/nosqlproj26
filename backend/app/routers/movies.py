@@ -5,7 +5,7 @@ from fastapi import APIRouter, Query, status
 
 from app.dependencies import Admin, Catalog
 from app.repositories.base import parse_object_id
-from app.routers.cinemas import ADMIN_ERRORS, VERSION_CONFLICT
+from app.routers.common import ADMIN_ERRORS, VERSION_CONFLICT
 from app.schemas.catalog import MovieIn, MovieOut, MovieUpdate
 from app.schemas.common import ErrorResponse
 

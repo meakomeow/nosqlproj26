@@ -3,13 +3,11 @@ from fastapi import APIRouter, status
 
 from app.dependencies import Admin, CurrentUser, Orders
 from app.repositories.base import parse_object_id
-from app.routers.cinemas import ADMIN_ERRORS
+from app.routers.common import ADMIN_ERRORS, LOGGED_IN
 from app.schemas.common import ErrorResponse
 from app.schemas.orders import CheckoutRequest, OrderOut, PromoCodeIn, PromoCodeOut
 
 router = APIRouter(tags=["orders"])
-
-LOGGED_IN = {401: {"model": ErrorResponse}, 404: {"model": ErrorResponse}}
 
 
 @router.post(

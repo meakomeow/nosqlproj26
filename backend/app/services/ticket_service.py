@@ -34,14 +34,14 @@ class TicketService:
         if order is None:
             raise await self._why_not_scanned(code, screening)
         self.events.ticket_scan(order, screening)
-        return ScannedTicket(order=order, ticket=_ticket(order, code))
+        return ScannedTicket(order=order, ticket=order.ticket(code))
 
     async def _why_not_scanned(self, code: str, screening: Screening) -> DomainError:
         """The scan update matched nothing: find out why, only to give staff a useful error."""
         order = await self.orders.find_by_ticket_code(code)
         if order is None:
             return NotFound("No ticket has this code", code="ticket_not_found")
-        ticket = _ticket(order, code)
+        ticket = order.ticket(code)
         if order.screening_id != screening.id:
             return Conflict(
                 "This ticket is for another screening",
@@ -55,7 +55,3 @@ class TicketService:
             code="already_scanned",
             details={"seat": ticket.seat, "scanned_at": ticket.scanned_at},
         )
-
-
-def _ticket(order: Order, code: str) -> Ticket:
-    return next(t for t in order.tickets if t.code == code)

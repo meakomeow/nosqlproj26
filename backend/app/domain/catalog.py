@@ -82,6 +82,12 @@ class Hall:
     def seat_count(self) -> int:
         return sum(len(row.seats) for row in self.layout)
 
+    def ensure_seats_exist(self, seats: list[str]) -> None:
+        """422 if any of ``seats`` isn't a seat of this hall."""
+        unknown = [seat for seat in seats if seat not in self.seats()]
+        if unknown:
+            raise ValidationFailed("The hall has no such seats", code="unknown_seats", details={"seats": unknown})
+
     def validate_layout(self) -> None:
         """Each row name and each seat id appears once. Seat types are checked by the request schema."""
         rows = Counter(row.row for row in self.layout)

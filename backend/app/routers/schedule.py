@@ -6,18 +6,12 @@ from fastapi import APIRouter, Query, Response, status
 from app.config import settings
 from app.dependencies import Admin, Cache, Events, Schedule, Viewer
 from app.repositories.base import parse_object_id
-from app.routers.cinemas import ADMIN_ERRORS
+from app.routers.common import ADMIN_ERRORS, CACHE_HEADER, mark_cache
 from app.schemas.catalog import MovieOut
 from app.schemas.common import ErrorResponse
 from app.schemas.screenings import MoviePageResponse, ScheduleItem, ScheduleResponse, ScreeningCreate, ScreeningOut
 
 router = APIRouter(tags=["schedule"])
-
-CACHE_HEADER = {"X-Cache": {"description": "`HIT` if the response came from the Redis cache, else `MISS`"}}
-
-
-def mark_cache(response: Response, hit: bool) -> None:
-    response.headers["X-Cache"] = "HIT" if hit else "MISS"
 
 
 @router.get("/schedule", summary="Schedule for one day", responses={200: {"headers": CACHE_HEADER}})

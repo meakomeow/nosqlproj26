@@ -5,9 +5,9 @@ from enum import StrEnum
 from bson import ObjectId
 
 from app.domain.catalog import Hall
-from app.domain.errors import Conflict, ValidationFailed
+from app.domain.errors import Conflict
 from app.domain.order import MAX_TICKETS_PER_ORDER
-from app.domain.screening import Screening, ScreeningStatus
+from app.domain.screening import Screening
 from app.repositories.hall_repository import HallRepository
 from app.repositories.hold_store import HoldStore
 from app.repositories.order_repository import OrderRepository
@@ -32,20 +32,6 @@ class SeatMap:
     states: dict[str, SeatState]
     # Seconds left on each of the user's own holds.
     your_holds: dict[str, int]
-
-
-def ensure_on_sale(screening: Screening, now: datetime) -> None:
-    """Seats of a screening can be held and bought only while it's scheduled and hasn't started."""
-    if screening.status is ScreeningStatus.CANCELLED:
-        raise Conflict("The screening is cancelled", code="screening_cancelled")
-    if screening.has_started(now):
-        raise Conflict("The screening has already started", code="screening_started")
-
-
-def ensure_seats_exist(hall: Hall, seats: list[str]) -> None:
-    unknown = [seat for seat in seats if seat not in hall.seats()]
-    if unknown:
-        raise ValidationFailed("The hall has no such seats", code="unknown_seats", details={"seats": unknown})
 
 
 class SeatService:
@@ -90,9 +76,9 @@ class SeatService:
     async def hold(self, screening_id: ObjectId, seat: str, user_id: ObjectId) -> int:
         """Hold a seat for the user. Returns the seconds until the hold expires."""
         screening = await self.screenings.get(screening_id)
-        ensure_on_sale(screening, datetime.now(UTC))
+        screening.ensure_on_sale(datetime.now(UTC))
         hall = await self.halls.get(screening.hall_id)
-        ensure_seats_exist(hall, [seat])
+        hall.ensure_seats_exist([seat])
         if await self.orders.sold_seats(screening.id, [seat]):
             raise Conflict("This seat is already sold", code="seat_sold")
 

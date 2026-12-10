@@ -13,11 +13,11 @@ The plan splits the work into steps. Each step is one branch and one pull reques
 
 ```
 backend/app/
-├── main.py, config.py
-├── db/            # clients.py, init_db.py (validators, indexes, ClickHouse tables)
-├── domain/        # entities, value objects (SeatId, Money, TimeSlot), domain errors
-├── repositories/  # one class per MongoDB collection, plus Redis and ClickHouse helpers
-├── services/      # business logic: auth, schedule, booking, reviews, reports
+├── main.py, config.py, dependencies.py (wiring), errors.py (error responses)
+├── db/            # clients.py, collections.py (MongoDB validators and indexes), init_db.py
+├── domain/        # entities with their rules (Screening, Hall, Order, ...) and domain errors
+├── repositories/  # one class per MongoDB collection, plus Redis, ClickHouse and Elasticsearch stores
+├── services/      # business logic: auth, catalogue, schedule, seats, orders, tickets, reviews, reports
 ├── schemas/       # Pydantic request and response models
 └── routers/       # FastAPI endpoints, one module per area
 ```

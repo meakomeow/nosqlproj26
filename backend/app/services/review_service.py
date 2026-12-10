@@ -70,15 +70,10 @@ class ReviewService:
         reviews = await self.reviews.list_for_movie(movie_id, limit, after)
         authors = await self.users.find_by_ids({r.user_id for r in reviews})
         return [
-            ReviewWithAuthor(review=r, author=display_name(authors[r.user_id]) if r.user_id in authors else "Former user")
+            ReviewWithAuthor(review=r, author=authors[r.user_id].display_name if r.user_id in authors else "Former user")
             for r in reviews
         ]
 
     async def rating(self, movie_id: ObjectId) -> Rating:
         await self.movies.get(movie_id)
         return await self.reviews.rating(movie_id)
-
-
-def display_name(user: User) -> str:
-    """First name and the surname's initial, so reviews don't show full names."""
-    return f"{user.name} {user.surname[0]}."

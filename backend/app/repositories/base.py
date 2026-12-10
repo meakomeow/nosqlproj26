@@ -1,3 +1,4 @@
+from abc import ABC, abstractmethod
 from typing import Any, Protocol
 
 from bson import ObjectId
@@ -27,10 +28,11 @@ class Versioned(Protocol):
     version: int
 
 
-class MongoRepository[T: Entity]:
+class MongoRepository[T: Entity](ABC):
     """Base class for repositories: the only code that reads and writes a MongoDB collection.
 
-    Subclasses set ``collection_name`` and convert between documents and domain objects.
+    Subclasses set ``collection_name`` and convert between documents and domain objects; the
+    shared reads and writes below work for every collection through those two methods.
     """
 
     collection_name: str
@@ -39,11 +41,11 @@ class MongoRepository[T: Entity]:
     def __init__(self, db: AsyncDatabase) -> None:
         self.collection: AsyncCollection = db[self.collection_name]
 
-    def to_entity(self, doc: dict[str, Any]) -> T:
-        raise NotImplementedError
+    @abstractmethod
+    def to_entity(self, doc: dict[str, Any]) -> T: ...
 
-    def to_document(self, entity: T) -> dict[str, Any]:
-        raise NotImplementedError
+    @abstractmethod
+    def to_document(self, entity: T) -> dict[str, Any]: ...
 
     def duplicate_conflict(self, exc: DuplicateKeyError) -> Conflict:
         """The error for a write that broke one of the collection's unique indexes."""

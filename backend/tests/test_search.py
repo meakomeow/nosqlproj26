@@ -122,6 +122,7 @@ def test_search_down_is_503_but_saving_a_movie_still_works(client, admin):
         yield MovieSearchIndex(unreachable, "movies_unreachable", MovieRepository(app.state.dbs.mongo))
         await unreachable.close()
 
+    assert search(client, "dune") == []  # the (empty) index exists before Elasticsearch "goes down"
     app.dependency_overrides[get_movie_search] = broken
     try:
         res = client.get("/movies/search", params={"q": "dune"})
