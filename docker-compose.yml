@@ -46,6 +46,9 @@ services:
       MONGO_URL: mongodb://mongo:27017
       REDIS_URL: redis://redis:6379/0
       CLICKHOUSE_HOST: clickhouse
+      # Local development only: an admin account created on startup.
+      DEV_ADMIN_EMAIL: admin@example.com
+      DEV_ADMIN_PASSWORD: admin12345
       # Docker Desktop on Windows doesn't pass file change events into containers.
       WATCHFILES_FORCE_POLLING: "true"
     depends_on:

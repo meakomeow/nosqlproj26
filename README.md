@@ -28,7 +28,9 @@ docker compose up --build
 
 Code changes reload automatically: `backend/` and `frontend/` are mounted into the containers.
 
-On startup the backend creates every MongoDB collection with its validator and indexes (`backend/app/db/collections.py`), and a development admin account: `admin@example.com` / `admin12345`.
+On startup the backend creates every MongoDB collection with its validator and indexes (`backend/app/db/collections.py`). Until that's done, every route except `/health` answers 503, and setup is retried in the background, so nothing is written to a collection without its rules.
+
+For local development, `docker-compose.yml` also creates an admin account: `admin@example.com` / `admin12345`. It's off by default (`DEV_ADMIN_EMAIL` empty), so never set it in a real deployment.
 
 ### Tests
 

@@ -1,0 +1,120 @@
+from dataclasses import replace
+
+from bson import ObjectId
+
+from app.domain.catalog import Cinema, Format, Hall, Movie, Row
+from app.domain.errors import Conflict
+from app.repositories.cinema_repository import CinemaRepository
+from app.repositories.hall_repository import HallRepository
+from app.repositories.movie_repository import MovieRepository
+from app.repositories.response_cache import ResponseCache
+from app.repositories.screening_repository import ScreeningRepository
+
+
+class CatalogService:
+    """Cinemas, halls and movies (FR2, FR3).
+
+    Updates use optimistic locking (see ``VersionedRepository``). Every change clears the
+    response cache, because cached schedules and movie pages show these names and details.
+
+    Deleting refuses while something still refers to the document (a cinema's halls, a hall's or
+    movie's screenings). That check and the delete are two steps, so a screening added in between
+    could be left behind; admins rarely delete, so this is accepted rather than locked against.
+    """
+
+    def __init__(
+        self,
+        cinemas: CinemaRepository,
+        halls: HallRepository,
+        movies: MovieRepository,
+        screenings: ScreeningRepository,
+        cache: ResponseCache,
+    ) -> None:
+        self.cinemas = cinemas
+        self.halls = halls
+        self.movies = movies
+        self.screenings = screenings
+        self.cache = cache
+
+    # Cinemas
+
+    async def list_cinemas(self, city: str | None = None) -> list[Cinema]:
+        return await self.cinemas.list(city)
+
+    async def get_cinema(self, cinema_id: ObjectId) -> Cinema:
+        return await self.cinemas.get(cinema_id)
+
+    async def create_cinema(self, cinema: Cinema) -> Cinema:
+        await self.cinemas.insert(cinema)
+        await self.cache.clear()
+        return cinema
+
+    async def update_cinema(self, cinema: Cinema, read_version: int) -> Cinema:
+        updated = await self.cinemas.update(cinema, read_version)
+        await self.cache.clear()
+        return updated
+
+    async def delete_cinema(self, cinema_id: ObjectId) -> None:
+        if await self.halls.exists({"cinema_id": cinema_id}):
+            raise Conflict("Delete the cinema's halls first", code="cinema_has_halls")
+        await self.cinemas.delete(cinema_id)
+        await self.cache.clear()
+
+    # Halls
+
+    async def list_halls(self, cinema_id: ObjectId) -> list[Hall]:
+        await self.cinemas.get(cinema_id)  # 404 for an unknown cinema rather than an empty list
+        return await self.halls.list_for_cinema(cinema_id)
+
+    async def get_hall(self, hall_id: ObjectId) -> Hall:
+        return await self.halls.get(hall_id)
+
+    async def create_hall(self, hall: Hall) -> Hall:
+        hall.validate_layout()
+        await self.cinemas.get(hall.cinema_id)
+        await self.halls.insert(hall)
+        await self.cache.clear()
+        return hall
+
+    async def update_hall(
+        self, hall_id: ObjectId, *, name: str, formats: list[Format], layout: list[Row], read_version: int
+    ) -> Hall:
+        # A hall stays in its cinema; everything else can change.
+        current = await self.halls.get(hall_id)
+        hall = replace(current, name=name, formats=formats, layout=layout)
+        hall.validate_layout()
+        updated = await self.halls.update(hall, read_version)
+        await self.cache.clear()
+        return updated
+
+    async def delete_hall(self, hall_id: ObjectId) -> None:
+        if await self.screenings.exists({"hall_id": hall_id}):
+            raise Conflict("The hall has screenings", code="hall_has_screenings")
+        await self.halls.delete(hall_id)
+        await self.cache.clear()
+
+    # Movies
+
+    async def list_movies(self, genre: str | None = None) -> list[Movie]:
+        return await self.movies.list(genre)
+
+    async def get_movie(self, movie_id: ObjectId) -> Movie:
+        return await self.movies.get(movie_id)
+
+    async def create_movie(self, movie: Movie) -> Movie:
+        await self.movies.insert(movie)
+        await self.cache.clear()
+        return movie
+
+    async def update_movie(self, movie: Movie, read_version: int) -> Movie:
+        # Changing the duration doesn't move existing screenings: their end and slots were
+        # computed when they were scheduled.
+        updated = await self.movies.update(movie, read_version)
+        await self.cache.clear()
+        return updated
+
+    async def delete_movie(self, movie_id: ObjectId) -> None:
+        if await self.screenings.exists({"movie_id": movie_id}):
+            raise Conflict("The movie has screenings", code="movie_has_screenings")
+        await self.movies.delete(movie_id)
+        await self.cache.clear()
