@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Cinema API",
-    "description": "Booking system for a chain of cinemas: schedules, seat holds, tickets, reviews and analytics.\n\n**Trying it out.** Seed the demo data (`docker compose exec backend python -m scripts.seed --reset`), call\n`POST /auth/login` with one of the accounts below, press **Authorize** and paste the `access_token`.\n\n| Account | Password | Can |\n|---|---|---|\n| `customer@example.com` | `demo12345` | buy, refund, review |\n| `staff@example.com` | `demo12345` | also scan tickets |\n| `admin@example.com` | `admin12345` | also manage the catalogue and see reports |\n\n**Errors** all look like `{\"error\": {\"code\": \"...\", \"message\": \"...\", \"details\": ...}}`. Programs should check\n`code`: each endpoint lists the codes it can return.\n\n**Editing** a cinema, hall or movie needs the `version` you read. If someone saved in between, you get\n`409 version_conflict` instead of overwriting their change.",
-    "version": "0.12.0"
+    "description": "Booking system for a chain of cinemas: schedules, seat holds, tickets, reviews, analytics and movie search.\n\n**Trying it out.** Seed the demo data (`docker compose exec backend python -m scripts.seed --reset`), call\n`POST /auth/login` with one of the accounts below, press **Authorize** and paste the `access_token`.\n\n| Account | Password | Can |\n|---|---|---|\n| `customer@example.com` | `demo12345` | buy, refund, review |\n| `staff@example.com` | `demo12345` | also scan tickets |\n| `admin@example.com` | `admin12345` | also manage the catalogue and see reports |\n\n**Errors** all look like `{\"error\": {\"code\": \"...\", \"message\": \"...\", \"details\": ...}}`. Programs should check\n`code`: each endpoint lists the codes it can return.\n\n**Editing** a cinema, hall or movie needs the `version` you read. If someone saved in between, you get\n`409 version_conflict` instead of overwriting their change.",
+    "version": "0.13.0"
   },
   "paths": {
     "/health": {
@@ -12,7 +12,7 @@
           "health"
         ],
         "summary": "Check that every database answers",
-        "description": "Check that MongoDB, Redis and ClickHouse are reachable and database setup is done.",
+        "description": "Check that MongoDB, Redis, ClickHouse and Elasticsearch are reachable and database setup is done.",
         "operationId": "health_health_get",
         "responses": {
           "200": {
@@ -1464,6 +1464,101 @@
           },
           "503": {
             "description": "Database setup isn't done yet (`database_not_ready`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/movies/search": {
+      "get": {
+        "tags": [
+          "movies"
+        ],
+        "summary": "Search movies",
+        "description": "Full-text movie search in Elasticsearch, best match first (FR13).\n\nEvery word has to match somewhere. A title match ranks above a cast, director or genre match,\nwhich ranks above a match in the description.",
+        "operationId": "search_movies_movies_search_get",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "description": "Words from the title, description, cast, directors or genres. Typos are fine, and the last word may be unfinished.",
+              "examples": [
+                "interstelar",
+                "nolan drama"
+              ],
+              "title": "Q"
+            },
+            "description": "Words from the title, description, cast, directors or genres. Typos are fine, and the last word may be unfinished."
+          },
+          {
+            "name": "genre",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only movies of this genre",
+              "title": "Genre"
+            },
+            "description": "Only movies of this genre"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "minimum": 1,
+              "default": 10,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MovieOut"
+                  },
+                  "title": "Response Search Movies Movies Search Get"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Elasticsearch isn't reachable (`search_unavailable`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -7199,7 +7294,7 @@
     },
     {
       "name": "movies",
-      "description": "The movie catalogue (FR2)."
+      "description": "The movie catalogue (FR2) and full-text search in Elasticsearch (FR13)."
     },
     {
       "name": "staff",

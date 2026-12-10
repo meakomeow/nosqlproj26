@@ -7,6 +7,7 @@ import { MoviePage } from './pages/MoviePage.tsx'
 import { OrdersPage } from './pages/OrdersPage.tsx'
 import { ReportsPage } from './pages/ReportsPage.tsx'
 import { SchedulePage } from './pages/SchedulePage.tsx'
+import { SearchPage } from './pages/SearchPage.tsx'
 import { SeatsPage } from './pages/SeatsPage.tsx'
 import { StaffScanPage } from './pages/StaffScanPage.tsx'
 import { useRoute } from './router.ts'
@@ -21,6 +22,7 @@ function Nav() {
       </a>
       <nav>
         <a href="#/">Schedule</a>
+        <a href="#/search">Search</a>
         {user && <a href="#/orders">My orders</a>}
         {hasRole('staff', 'admin') && <a href="#/staff/scan">Scan tickets</a>}
         {hasRole('admin') && <a href="#/admin/reports">Reports</a>}
@@ -57,6 +59,15 @@ function Guard({ roles, children }: { roles?: Role[]; children: ReactNode }) {
   return children
 }
 
+/** A route segment as typed; a broken escape (a lone "%") is kept as it is. */
+function decoded(segment: string | undefined): string {
+  try {
+    return decodeURIComponent(segment ?? '')
+  } catch {
+    return segment ?? ''
+  }
+}
+
 function Page() {
   const [section, id] = useRoute()
   switch (section) {
@@ -64,6 +75,9 @@ function Page() {
       return <SchedulePage />
     case 'movies':
       return id ? <MoviePage movieId={id} /> : <SchedulePage />
+    case 'search':
+      // Typing only replaces the address (no hashchange), so a new key means a link was followed.
+      return <SearchPage key={id ?? ''} initial={decoded(id)} />
     case 'screenings':
       return id ? <SeatsPage screeningId={id} /> : <SchedulePage />
     case 'orders':

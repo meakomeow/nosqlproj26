@@ -8,11 +8,11 @@ A 10-minute talk: about 6 minutes of slides, then a 3–4 minute live demo that 
 | # | Slide | Time | Say |
 |---|---|---|---|
 | 1 | Cinema chain booking system | 0:20 | Who we are; customers book seats, staff scan tickets, admins see reports. |
-| 2 | Three databases, three jobs | 1:00 | The system diagram and the "why this store" table. MongoDB for the domain, Redis for things that expire, ClickHouse for analytics. |
+| 2 | Four databases, four jobs | 1:00 | The system diagram and the "why this store" table. MongoDB for the domain, Redis for things that expire, ClickHouse for analytics, Elasticsearch for search. |
 | 3 | Data model | 1:30 | The MongoDB diagram. An order embeds its tickets, a hall embeds its seats, so each is one atomic write. |
 | 4 | Conflicts without transactions | 1:30 | The [conflict table](requirements.md#conflicting-data): a seat sold twice, overlapping screenings, promo code limits, double scans. Each is a unique index or a conditional `updateOne`. Redis holds are for the user experience; correctness doesn't depend on them. |
 | 5 | Buying a ticket | 0:45 | The sequence diagram: `SET NX EX` hold, then the order insert guarded by the unique index. |
-| 6 | Analytics | 0:45 | One wide ClickHouse table, events written asynchronously, 7 reports cached for 60 seconds. |
+| 6 | Analytics and search | 0:45 | One wide ClickHouse table, events written asynchronously, 7 reports cached for 60 seconds. Elasticsearch for movie search with typos; MongoDB stays the source of truth. |
 
 ## Before the presentation
 
@@ -42,7 +42,8 @@ A 10-minute talk: about 6 minutes of slides, then a 3–4 minute live demo that 
 | 6. Review | A | My orders shows an older visit with scanned tickets. Open that movie, give 9/10 and a sentence, **Post review**. | The review is first in the list, and the average rating updates: posting cleared the cached rating. |
 | 7. Reports | A: log out, log in as `admin@example.com` / `admin12345`, **Reports** | Switch **Last 7 / 30 / 90 days**, **By weekday** and **By hour**. | 3 months of seeded history from ClickHouse: revenue, occupancy, popular movies and genres, the funnel, seat types, audience by age and genre. |
 
-If there's time: `/docs` (Swagger) shows every endpoint with its error codes, and **Authorize**
+If there's time: **Search** and type `brokn rivr` or `glass hor`: Elasticsearch finds *Broken River*
+and *Glass Horizon* despite the typos and the unfinished word. `/docs` (Swagger) shows every endpoint with its error codes, and **Authorize**
 with a token from `POST /auth/login` lets the audience try one.
 
 ## If something goes wrong
@@ -52,4 +53,5 @@ with a token from `POST /auth/login` lets the audience try one.
 | Every request is 503 right after `up` | MongoDB setup is still running; wait a few seconds. `/health` shows each database. |
 | No screening later today | Use **Tomorrow**; skip the scan step or scan in B by choosing that screening on its day. Re-seeding makes new screenings around today. |
 | Reports say analytics is unavailable | ClickHouse isn't up yet. Everything else works; try again in a few seconds. |
+| Search says it isn't reachable | Elasticsearch takes about 30 seconds to start. Everything else works meanwhile. |
 | A seat stays held | Holds expire after 10 minutes, or click it again in the window that holds it. |

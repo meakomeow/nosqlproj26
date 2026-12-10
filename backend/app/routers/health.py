@@ -15,12 +15,13 @@ async def _ping_clickhouse(dbs: Databases) -> None:
 
 @router.get("/health", summary="Check that every database answers")
 async def health(request: Request, response: Response) -> dict:
-    """Check that MongoDB, Redis and ClickHouse are reachable and database setup is done."""
+    """Check that MongoDB, Redis, ClickHouse and Elasticsearch are reachable and database setup is done."""
     dbs: Databases = request.app.state.dbs
     checks: dict[str, Callable[[], Awaitable[object]]] = {
         "mongo": lambda: dbs.mongo.command("ping"),
         "redis": lambda: dbs.redis.ping(),
         "clickhouse": lambda: _ping_clickhouse(dbs),
+        "elasticsearch": lambda: dbs.search.info(),
     }
 
     services: dict[str, str] = {}

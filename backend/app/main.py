@@ -13,6 +13,8 @@ from app.errors import install_error_handlers
 from app.repositories.session_store import SessionStore
 from app.repositories.user_repository import UserRepository
 from app.repositories.event_store import init_clickhouse
+from app.repositories.movie_repository import MovieRepository
+from app.repositories.movie_search import MovieSearchIndex
 from app.routers import account, auth, cinemas, health, movies, orders, reports, reviews, schedule, seats, tickets, users
 from app.schemas.common import ErrorResponse
 from app.services.auth_service import AuthService
@@ -60,12 +62,22 @@ async def prepare_clickhouse() -> None:
         log.exception("ClickHouse setup failed; events won't be recorded until it's back")
 
 
+async def prepare_search(dbs: Databases) -> None:
+    """Create and fill the movie search index early. Like analytics, search is optional and
+    Elasticsearch starts slowly, so this runs in the background and is retried on first use."""
+    try:
+        await MovieSearchIndex(dbs.search, settings.elasticsearch_index, MovieRepository(dbs.mongo)).ensure()
+    except Exception as exc:
+        log.warning("Search index setup failed (%s); it's retried on the first search", type(exc).__name__)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     app.state.dbs = Databases(settings)
     app.state.db_ready = False
     retry_task = None
     clickhouse_task = asyncio.create_task(prepare_clickhouse())
+    search_task = asyncio.create_task(prepare_search(app.state.dbs))
     try:
         await prepare_databases(app.state.dbs)
         app.state.db_ready = True
@@ -80,15 +92,16 @@ async def lifespan(app: FastAPI):
         retry_task.cancel()
         with suppress(asyncio.CancelledError):
             await retry_task
-    clickhouse_task.cancel()
-    with suppress(asyncio.CancelledError):
-        await clickhouse_task
+    for task in (clickhouse_task, search_task):
+        task.cancel()
+        with suppress(asyncio.CancelledError):
+            await task
     await wait_for_pending_events(timeout=5)
     await app.state.dbs.close()
 
 
 DESCRIPTION = """
-Booking system for a chain of cinemas: schedules, seat holds, tickets, reviews and analytics.
+Booking system for a chain of cinemas: schedules, seat holds, tickets, reviews, analytics and movie search.
 
 **Trying it out.** Seed the demo data (`docker compose exec backend python -m scripts.seed --reset`), call
 `POST /auth/login` with one of the accounts below, press **Authorize** and paste the `access_token`.
@@ -115,7 +128,7 @@ TAGS = [
     {"name": "account", "description": "Your watchlist and a download of your data (FR10, FR11)."},
     {"name": "users", "description": "Your profile, and roles for admins."},
     {"name": "cinemas", "description": "Cinemas and halls with their seat layouts (FR2)."},
-    {"name": "movies", "description": "The movie catalogue (FR2)."},
+    {"name": "movies", "description": "The movie catalogue (FR2) and full-text search in Elasticsearch (FR13)."},
     {"name": "staff", "description": "Ticket scanning at the entrance, for staff and admins (FR8)."},
     {"name": "reports", "description": "Analytics from ClickHouse, for admins. Cached for 60 seconds (FR12)."},
     {"name": "admin", "description": "Everything only admins can do, also listed under its own topic."},
@@ -125,7 +138,7 @@ TAGS = [
 app = FastAPI(
     title="Cinema API",
     description=DESCRIPTION.strip(),
-    version="0.12.0",
+    version="0.13.0",
     openapi_tags=TAGS,
     lifespan=lifespan,
 )

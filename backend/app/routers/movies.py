@@ -1,5 +1,7 @@
+from typing import Annotated
+
 from bson import ObjectId
-from fastapi import APIRouter, status
+from fastapi import APIRouter, Query, status
 
 from app.dependencies import Admin, Catalog
 from app.repositories.base import parse_object_id
@@ -14,6 +16,37 @@ router = APIRouter(tags=["movies"])
 async def list_movies(catalog: Catalog, genre: str | None = None) -> list[MovieOut]:
     """All movies, newest first, optionally of one genre."""
     return [MovieOut.from_movie(m) for m in await catalog.list_movies(genre)]
+
+
+@router.get(
+    "/movies/search",
+    summary="Search movies",
+    responses={503: {"model": ErrorResponse, "description": "Elasticsearch isn't reachable (`search_unavailable`)"}},
+)
+async def search_movies(
+    catalog: Catalog,
+    q: Annotated[
+        str,
+        Query(
+            min_length=1,
+            max_length=100,
+            description="Words from the title, description, cast, directors or genres. Typos are fine, "
+            "and the last word may be unfinished.",
+            examples=["interstelar", "nolan drama"],
+        ),
+    ],
+    genre: Annotated[str | None, Query(description="Only movies of this genre")] = None,
+    limit: Annotated[int, Query(ge=1, le=50)] = 10,
+) -> list[MovieOut]:
+    """Full-text movie search in Elasticsearch, best match first (FR13).
+
+    Every word has to match somewhere. A title match ranks above a cast, director or genre match,
+    which ranks above a match in the description.
+    """
+    text = q.strip()
+    if not text:
+        return []
+    return [MovieOut.from_movie(m) for m in await catalog.search_movies(text, genre, limit)]
 
 
 @router.get("/movies/{movie_id}", summary="Get a movie", responses={404: {"model": ErrorResponse}})

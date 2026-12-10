@@ -37,6 +37,23 @@ services:
       timeout: 5s
       retries: 20
 
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.2.4
+    ports: ["9200:9200"]
+    environment:
+      discovery.type: single-node
+      # Local development only: no passwords or TLS, like the other databases here.
+      xpack.security.enabled: "false"
+      # The API creates its index with the right mappings; a stray write mustn't guess them.
+      action.auto_create_index: "false"
+      ES_JAVA_OPTS: -Xms512m -Xmx512m
+    volumes: [elasticsearch-data:/usr/share/elasticsearch/data]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:9200/_cluster/health || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
   backend:
     build: ./backend
     command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
@@ -46,6 +63,7 @@ services:
       MONGO_URL: mongodb://mongo:27017
       REDIS_URL: redis://redis:6379/0
       CLICKHOUSE_HOST: clickhouse
+      ELASTICSEARCH_URL: http://elasticsearch:9200
       # Local development only: an admin account created on startup.
       DEV_ADMIN_EMAIL: admin@example.com
       DEV_ADMIN_PASSWORD: admin12345
@@ -55,6 +73,8 @@ services:
       mongo: { condition: service_healthy }
       redis: { condition: service_healthy }
       clickhouse: { condition: service_healthy }
+      # Search is optional and Elasticsearch starts slowly, so the API doesn't wait for it.
+      elasticsearch: { condition: service_started }
 
   frontend:
     image: node:22-alpine
@@ -73,3 +93,4 @@ services:
 volumes:
   mongo-data:
   clickhouse-data:
+  elasticsearch-data:

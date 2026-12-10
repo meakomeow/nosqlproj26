@@ -19,6 +19,7 @@ from app.repositories.event_store import CLICKHOUSE_DOWN, EventStore, ensure_cli
 from app.repositories.hall_repository import HallRepository
 from app.repositories.hold_store import HoldStore
 from app.repositories.movie_repository import MovieRepository
+from app.repositories.movie_search import MovieSearchIndex
 from app.repositories.order_repository import OrderRepository
 from app.repositories.promo_code_repository import PromoCodeRepository
 from app.repositories.response_cache import REPORTS, ResponseCache
@@ -82,11 +83,19 @@ def get_cache(dbs: Annotated[Databases, Depends(get_dbs)]) -> ResponseCache:
     return ResponseCache(dbs.redis, settings.cache_ttl_seconds, {REPORTS: settings.report_cache_ttl_seconds})
 
 
+def get_movie_search(dbs: Annotated[Databases, Depends(get_dbs)]) -> MovieSearchIndex:
+    return MovieSearchIndex(dbs.search, settings.elasticsearch_index, MovieRepository(dbs.mongo))
+
+
 def get_catalog_service(
-    dbs: Annotated[Databases, Depends(get_dbs)], cache: Annotated[ResponseCache, Depends(get_cache)]
+    dbs: Annotated[Databases, Depends(get_dbs)],
+    cache: Annotated[ResponseCache, Depends(get_cache)],
+    search: Annotated[MovieSearchIndex, Depends(get_movie_search)],
 ) -> CatalogService:
     db = dbs.mongo
-    return CatalogService(CinemaRepository(db), HallRepository(db), MovieRepository(db), ScreeningRepository(db), cache)
+    return CatalogService(
+        CinemaRepository(db), HallRepository(db), MovieRepository(db), ScreeningRepository(db), cache, search
+    )
 
 
 def get_schedule_service(

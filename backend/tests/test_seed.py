@@ -37,3 +37,9 @@ def test_seed_fills_every_report(client, mongo_db):
     assert len(orders) == 2
     assert any(t["scanned_at"] for o in orders for t in o["tickets"])  # can review the film it saw
     assert client.get("/users/me", headers=login(client, "staff@example.com", "demo12345")).json()["role"] == "staff"
+
+    # The seeded movies are searchable (the seed rebuilds the Elasticsearch index).
+    title = mongo_db.movies.find_one()["title"]
+    res = client.get("/movies/search", params={"q": title})
+    assert res.status_code == 200, res.text
+    assert res.json()[0]["title"] == title

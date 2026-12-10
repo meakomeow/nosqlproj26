@@ -23,6 +23,7 @@ flowchart LR
     mongo[("MongoDB<br/>all domain data")]
     redis[("Redis<br/>sessions, seat holds,<br/>response cache")]
     clickhouse[("ClickHouse<br/>events, reports")]
+    elastic[("Elasticsearch<br/>movie search index")]
 
     browser -- "/api (Vite proxy)" --> routers
     staff --> routers
@@ -30,6 +31,7 @@ flowchart LR
     repos --> redis
     repos -- "reports" --> clickhouse
     recorder -- "async insert" --> clickhouse
+    repos -- "search, index on save" --> elastic
 ```
 
 | Store | Holds | Why this store |
@@ -37,10 +39,11 @@ flowchart LR
 | MongoDB | users, cinemas, halls, movies, screenings, orders with tickets, promo codes, reviews | Documents match the entities: an order with its tickets, a hall with its seat layout. Unique indexes and single-document atomic updates stop every conflict without transactions (see [Conflicting data](requirements.md#conflicting-data)). |
 | Redis | sessions, 10-minute seat holds, cached schedules, movie pages, ratings and reports | Data that expires by itself (`EX`), and `SET NX`, which lets exactly one user hold a seat. Losing Redis loses holds and cache, never a sale. |
 | ClickHouse | one row per event: views, holds, purchases, refunds, scans, registrations, logins | Reports scan millions of rows by time and group by many columns. A wide table means no joins. |
+| Elasticsearch | a copy of each movie's text: title, description, cast, directors, genres | Full-text search with typo tolerance and relevance ranking. It only finds ids; the movies are read from MongoDB, so it can be rebuilt at any time. |
 
 **Startup.** The API creates every MongoDB collection with its validator and indexes before it serves
-requests. Until then every route except `/health` answers 503. ClickHouse is set up in the
-background: if it's down, everything except the reports keeps working.
+requests. Until then every route except `/health` answers 503. ClickHouse and Elasticsearch are set
+up in the background: if one is down, everything except reports or search keeps working.
 
 ## Buying a ticket
 
@@ -229,3 +232,19 @@ One wide table, so reports never join:
 `ENGINE = MergeTree`, `PARTITION BY toYYYYMM(event_time)`, `ORDER BY (event_type, event_time)`: a
 report reads only the event types and months it needs. Events are written with `async_insert`, so
 ClickHouse batches them and a request never waits for analytics.
+
+### Elasticsearch
+
+One index, `movies`, with one document per movie (`_id` is the MongoDB id):
+
+| Field | Type | |
+|---|---|---|
+| `title`, `description`, `cast`, `directors` | `text` | analyzed with lowercase and accent folding, so `zukauskas` finds *Žukauskas* |
+| `genres` | `text` and `keyword` | words for search, exact values for the genre filter |
+| `everything` | `text` | all of the above (`copy_to`), so one query can match a director and a genre |
+| `release_date` | `date` | |
+
+A search needs every word to match `everything` (fuzzy, or as a prefix for the last word) and
+ranks by which fields matched: title × 4, cast, directors and genres × 2, description × 1. The
+document's version is the movie's `version` (`version_type: external`), so Elasticsearch refuses a
+save that is older than the one it has.

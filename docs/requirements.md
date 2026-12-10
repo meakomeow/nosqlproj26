@@ -13,7 +13,7 @@ A chain of cinemas sells tickets online. Customers browse the schedule, pick sea
 | Operational DB | MongoDB (single server, no replica set) | All domain data, data integrity through indexes and validators |
 | Cache, temp storage, locks | Redis | Sessions, seat holds (locks with an expiry), cached schedules, ratings and reports |
 | Analytics DB | ClickHouse | Event log and reports |
-| Search (later) | Elasticsearch | Full-text movie search |
+| Search | Elasticsearch | Full-text movie search |
 
 ## Entities (MongoDB)
 
@@ -51,7 +51,7 @@ Each entity is one collection. Data that is always read together with its parent
   - new user registrations by period
 
   Report endpoints cache their results in Redis.
-- **FR13 (later). Search.** Full-text search of movies by title, description, cast and genre, with typo tolerance (Elasticsearch). The API updates the search index when it saves a movie.
+- **FR13. Search.** Full-text search of movies by title, description, cast and genre, with typo tolerance (Elasticsearch). The API updates the search index when it saves a movie.
 
 ## Conflicting data
 
@@ -82,3 +82,4 @@ Rules that only concern one document (at most 8 tickets, no seat twice in one or
 5. Scan a ticket, then scan it again to show it's rejected.
 6. Leave a review.
 7. Open the analytics reports, based on seeded historical data.
+8. If there's time: search movies with typos ("brokn rivr").
