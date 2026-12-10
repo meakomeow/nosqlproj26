@@ -23,7 +23,8 @@ class Databases:
 
     def __post_init__(self) -> None:
         # Mongo and Redis connect lazily, so the API starts even if they're down.
-        self.mongo_client = AsyncMongoClient(self.settings.mongo_url, serverSelectionTimeoutMS=2000)
+        # tz_aware: dates come back as UTC-aware datetimes, the same as the ones we write.
+        self.mongo_client = AsyncMongoClient(self.settings.mongo_url, serverSelectionTimeoutMS=2000, tz_aware=True)
         self.redis = Redis.from_url(self.settings.redis_url, socket_connect_timeout=2, decode_responses=True)
 
     @property

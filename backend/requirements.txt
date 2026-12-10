@@ -1,6 +1,8 @@
-fastapi[standard]>=0.115
-pymongo>=4.13
-redis>=6.0
-clickhouse-connect[async]>=0.8
-pydantic-settings>=2.6
-pytest>=8.3
+# Exact versions, so every team member and the Docker image get the same libraries.
+fastapi[standard]==0.166.0
+pymongo==4.20.2
+redis==8.2.0
+clickhouse-connect[async]==1.14.0
+pydantic-settings==2.16.4
+argon2-cffi==25.1.0
+pytest==9.2.0
