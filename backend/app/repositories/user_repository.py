@@ -50,6 +50,13 @@ class UserRepository(MongoRepository[User]):
         doc = await self.collection.find_one({"email": email})
         return self.to_entity(doc) if doc else None
 
+    async def add_to_watchlist(self, user_id: ObjectId, movie_id: ObjectId) -> None:
+        # $addToSet: adding a movie twice, even in parallel, leaves one copy (FR10).
+        await self.collection.update_one({"_id": user_id}, {"$addToSet": {"watchlist": movie_id}})
+
+    async def remove_from_watchlist(self, user_id: ObjectId, movie_id: ObjectId) -> None:
+        await self.collection.update_one({"_id": user_id}, {"$pull": {"watchlist": movie_id}})
+
     async def set_role(self, user_id: ObjectId, role: Role) -> bool:
         result = await self.collection.update_one({"_id": user_id}, {"$set": {"role": role.value}})
         return result.matched_count == 1

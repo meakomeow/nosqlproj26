@@ -1,3 +1,4 @@
+import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -13,6 +14,8 @@ from app.repositories.order_repository import OrderRepository
 from app.repositories.promo_code_repository import PromoCodeRepository
 from app.repositories.screening_repository import ScreeningRepository
 from app.services.seat_service import ensure_on_sale, ensure_seats_exist
+
+log = logging.getLogger(__name__)
 
 
 @dataclass
@@ -70,6 +73,7 @@ class OrderService:
 
         promo = await self._reserve_promo(promo_code, now) if promo_code else None
         hall_seats = hall.seats()
+        order_saved = False
         try:
             order = Order.buy(
                 user_id=user.id,
@@ -78,23 +82,38 @@ class OrderService:
                 promo=promo,
                 now=now,
             )
-            # The unique index decides: if any seat is already in a paid order, nothing is saved.
-            # This holds even if a Redis hold was lost or two checkouts of one seat run at once.
-            await self.orders.insert(order)
-        except Exception as exc:
-            if promo is not None:
-                await self.promo_codes.give_back_use(promo.code)
-            if isinstance(exc, Conflict) and exc.code == "seats_taken":
-                exc.details = {"seats": sorted(await self.orders.sold_seats(screening.id, seats))}
-            raise
+            try:
+                # The unique index decides: if any seat is already in a paid order, nothing is saved.
+                # This holds even if a Redis hold was lost or two checkouts of one seat run at once.
+                await self.orders.insert(order)
+            except Conflict as exc:
+                if exc.code == "seats_taken":
+                    exc.details = {"seats": sorted(await self.orders.sold_seats(screening.id, seats))}
+                raise
+            order_saved = True
+        finally:
+            # `finally`, not `except Exception`: a client that disconnects cancels the request with
+            # CancelledError, which `except Exception` doesn't catch, and the use would be lost.
+            if promo is not None and not order_saved:
+                await self._give_back_use(promo.code)
         await self.holds.release_all(screening.id, seats, user.id)
 
         # An admin may have cancelled the screening between our check and the insert.
         # Cancelling refunds the screening's paid orders, so refund this one the same way.
+        # The customer gets an error and keeps nothing, so the promo code use goes back too.
         if (await self.screenings.get(screening.id)).status is ScreeningStatus.CANCELLED:
             await self.orders.refund_screening(screening.id, datetime.now(UTC))
+            if promo is not None:
+                await self._give_back_use(promo.code)
             raise Conflict("The screening was cancelled; the order was refunded", code="screening_cancelled")
         return order
+
+    async def _give_back_use(self, code: str) -> None:
+        """Give back a promo code use without hiding the error that made the checkout fail."""
+        try:
+            await self.promo_codes.give_back_use(code)
+        except Exception:
+            log.exception("Couldn't give back a use of promo code %s", code)
 
     async def _reserve_promo(self, code: str, now: datetime) -> PromoCode:
         promo = await self.promo_codes.reserve_use(code, now)

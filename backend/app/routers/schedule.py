@@ -16,7 +16,7 @@ router = APIRouter(tags=["schedule"])
 CACHE_HEADER = {"X-Cache": {"description": "`HIT` if the response came from the Redis cache, else `MISS`"}}
 
 
-def _mark_cache(response: Response, hit: bool) -> None:
+def mark_cache(response: Response, hit: bool) -> None:
     response.headers["X-Cache"] = "HIT" if hit else "MISS"
 
 
@@ -42,7 +42,7 @@ async def get_schedule(
         return result.model_dump(mode="json")
 
     body, hit = await cache.get_or_build(f"schedule:{day.isoformat()}:{cinema or '*'}:{movie or '*'}", build)
-    _mark_cache(response, hit)
+    mark_cache(response, hit)
     return ScheduleResponse.model_validate(body)
 
 
@@ -59,7 +59,7 @@ async def movie_page(movie_id: str, response: Response, schedule: Schedule, cach
         return page.model_dump(mode="json")
 
     body, hit = await cache.get_or_build(f"movie-page:{movie_oid}", build)
-    _mark_cache(response, hit)
+    mark_cache(response, hit)
     return MoviePageResponse.model_validate(body)
 
 

@@ -21,14 +21,18 @@ from app.repositories.movie_repository import MovieRepository
 from app.repositories.order_repository import OrderRepository
 from app.repositories.promo_code_repository import PromoCodeRepository
 from app.repositories.response_cache import ResponseCache
+from app.repositories.review_repository import ReviewRepository
 from app.repositories.screening_repository import ScreeningRepository
 from app.repositories.session_store import SessionStore
 from app.repositories.user_repository import UserRepository
+from app.services.account_service import AccountService
 from app.services.auth_service import AuthService
 from app.services.catalog_service import CatalogService
 from app.services.order_service import OrderService
+from app.services.review_service import ReviewService
 from app.services.schedule_service import ScheduleService
 from app.services.seat_service import SeatService
+from app.services.ticket_service import TicketService
 
 _bearer = HTTPBearer(auto_error=False, description="Session token from POST /auth/login")
 
@@ -91,6 +95,24 @@ def get_order_service(
     return OrderService(ScreeningRepository(db), HallRepository(db), OrderRepository(db), PromoCodeRepository(db), holds)
 
 
+def get_ticket_service(dbs: Annotated[Databases, Depends(get_dbs)]) -> TicketService:
+    return TicketService(OrderRepository(dbs.mongo), ScreeningRepository(dbs.mongo))
+
+
+def get_review_service(
+    dbs: Annotated[Databases, Depends(get_dbs)], cache: Annotated[ResponseCache, Depends(get_cache)]
+) -> ReviewService:
+    db = dbs.mongo
+    return ReviewService(
+        ReviewRepository(db), MovieRepository(db), ScreeningRepository(db), OrderRepository(db), UserRepository(db), cache
+    )
+
+
+def get_account_service(dbs: Annotated[Databases, Depends(get_dbs)]) -> AccountService:
+    db = dbs.mongo
+    return AccountService(UserRepository(db), MovieRepository(db), OrderRepository(db), ReviewRepository(db))
+
+
 async def get_token(credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)]) -> str:
     if credentials is None:
         raise Unauthorized("Log in first", code="not_logged_in")
@@ -128,9 +150,13 @@ def require_role(*roles: Role) -> Callable[..., Awaitable[User]]:
 CurrentUser = Annotated[User, Depends(get_current_user)]
 OptionalUser = Annotated[User | None, Depends(get_optional_user)]
 Admin = Annotated[User, Depends(require_role(Role.ADMIN))]
+Staff = Annotated[User, Depends(require_role(Role.STAFF, Role.ADMIN))]
 Auth = Annotated[AuthService, Depends(get_auth_service)]
 Cache = Annotated[ResponseCache, Depends(get_cache)]
 Catalog = Annotated[CatalogService, Depends(get_catalog_service)]
 Schedule = Annotated[ScheduleService, Depends(get_schedule_service)]
 Seats = Annotated[SeatService, Depends(get_seat_service)]
 Orders = Annotated[OrderService, Depends(get_order_service)]
+Tickets = Annotated[TicketService, Depends(get_ticket_service)]
+Reviews = Annotated[ReviewService, Depends(get_review_service)]
+Account = Annotated[AccountService, Depends(get_account_service)]

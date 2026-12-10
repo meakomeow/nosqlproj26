@@ -71,6 +71,8 @@ class Hall:
     formats: list[Format]
     layout: list[Row]
     version: int = 1
+    # How many screenings were ever added to the hall; see HallRepository.note_screening_added.
+    screenings_added: int = 0
 
     def seats(self) -> dict[str, SeatType]:
         """Every seat of the hall by its id."""

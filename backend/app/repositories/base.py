@@ -95,12 +95,13 @@ class VersionedRepository[T: Versioned](MongoRepository[T]):
     the second one gets 409 instead of silently overwriting the first one's change.
     """
 
-    async def update(self, entity: T, read_version: int) -> T:
+    async def update(self, entity: T, read_version: int, also_match: dict[str, Any] | None = None) -> T:
+        """Save ``entity`` if it's still at ``read_version`` (and matches ``also_match``), else 409."""
         changes = self.to_document(entity)
         del changes["_id"], changes["version"]
         try:
             doc = await self.collection.find_one_and_update(
-                {"_id": entity.id, "version": read_version},
+                {"_id": entity.id, "version": read_version, **(also_match or {})},
                 {"$set": changes, "$inc": {"version": 1}},
                 return_document=ReturnDocument.AFTER,
             )

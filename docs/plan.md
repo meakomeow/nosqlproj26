@@ -82,13 +82,13 @@ FastAPI app, MongoDB, Redis and ClickHouse in Docker Compose, `/health`, React s
 
 **Done when:** tests cover a sold seat (409), a used-up promo code (409), a late refund (409), a repeated refund (409), and the race script shows exactly one success.
 
-### Step 7. Ticket scanning (FR8)
+### Step 7. Ticket scanning (FR8) (done)
 
 - Staff scan a QR code for a chosen screening. One conditional update marks the ticket scanned only if it belongs to that screening, the order is paid and it hasn't been scanned.
 
 **Done when:** tests show a second scan and a scan for the wrong screening both get 409.
 
-### Step 8. Reviews, watchlist and data export (FR9, FR10, FR11)
+### Step 8. Reviews, watchlist and data export (FR9, FR10, FR11) (done)
 
 - Reviews: only users with a scanned ticket for the movie, one per movie (unique index). Average rating cached in Redis and cleared on a new review.
 - Watchlist: add with `$addToSet`, remove with `$pull`.
