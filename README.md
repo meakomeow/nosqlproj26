@@ -1,24 +1,66 @@
 # nosqlproj26: Cinema booking system
 
-A cinema chain booking system for the NoSQL course. Scope and requirements: [docs/requirements.md](docs/requirements.md).
+A cinema chain booking system for the NoSQL course.
+
+- Scope and requirements: [docs/requirements.md](docs/requirements.md)
+- Development plan and steps: [docs/plan.md](docs/plan.md)
 
 | Part | Stack |
 |---|---|
-| `backend/` | Python, FastAPI, MongoDB (PyMongo async), Redis, ClickHouse |
+| `backend/` | Python 3.12, FastAPI, MongoDB (PyMongo async), Redis, ClickHouse |
 | `frontend/` | React + TypeScript + Vite |
-| `docker-compose.yml` | MongoDB, Redis, ClickHouse |
+| `docker-compose.yml` | MongoDB, Redis, ClickHouse, backend and frontend |
 
-## Running locally
+## Running
 
-Requirements: Python 3.12+, Node 20+, Docker Desktop.
-
-**1. Databases**
+The only requirement is Docker Desktop. Everything else runs in containers with pinned versions, so every team member sees the same thing.
 
 ```sh
-docker compose up -d
+docker compose up --build
 ```
 
-**2. Backend** (http://localhost:8000; API docs at http://localhost:8000/docs)
+| What | Where |
+|---|---|
+| Frontend | http://localhost:5173 |
+| API | http://localhost:8000 |
+| API docs (Swagger) | http://localhost:8000/docs |
+| Health of all databases | http://localhost:8000/health |
+
+Code changes reload automatically: `backend/` and `frontend/` are mounted into the containers.
+
+On startup the backend creates every MongoDB collection with its validator and indexes (`backend/app/db/collections.py`), and a development admin account: `admin@example.com` / `admin12345`.
+
+### Tests
+
+With the containers running:
+
+```sh
+docker compose exec backend pytest
+```
+
+Tests use their own MongoDB database (`cinema_test`) and Redis database (15), so they don't touch your data.
+
+### Useful commands
+
+| Command | What it does |
+|---|---|
+| `docker compose up -d --build` | Start everything in the background |
+| `docker compose logs -f backend` | Follow the backend log |
+| `docker compose up -d --build backend` | Rebuild the backend after changing `requirements.txt` |
+| `docker compose down` | Stop everything, keep the data |
+| `docker compose down -v` | Stop everything and delete all data |
+
+## Working together
+
+- Everything in the repository is in English: code, comments, docs, commits and pull requests.
+- One branch and one pull request per step of [docs/plan.md](docs/plan.md); the other team member reviews it.
+- After pulling, run `docker compose up -d --build`. Validators and indexes are applied on startup, so your database matches the code.
+- Python libraries are pinned in `backend/requirements.txt` and npm packages in `frontend/package-lock.json`. Change them only in a pull request.
+- `.gitattributes` keeps line endings the same on Windows and macOS.
+
+## Running without Docker for the backend (optional)
+
+Start only the databases with `docker compose up -d mongo redis clickhouse`, then:
 
 ```sh
 cd backend
@@ -28,17 +70,3 @@ pip install -r requirements.txt
 copy .env.example .env          # macOS/Linux: cp .env.example .env
 fastapi dev app/main.py
 ```
-
-Run the tests with `pytest`.
-
-**3. Frontend** (http://localhost:5173)
-
-```sh
-cd frontend
-npm install
-npm run dev
-```
-
-The dev server forwards `/api/*` to the backend, so `fetch('/api/health')` calls `http://localhost:8000/health`.
-
-`GET /health` shows whether MongoDB, Redis and ClickHouse are reachable. The start page displays the result.
