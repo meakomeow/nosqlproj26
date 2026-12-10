@@ -8,6 +8,7 @@ from app.domain.order import Order, OrderStatus, Ticket, to_millis
 from app.domain.screening import Screening
 from app.repositories.order_repository import OrderRepository
 from app.repositories.screening_repository import ScreeningRepository
+from app.services.event_recorder import EventRecorder
 
 
 @dataclass
@@ -19,9 +20,12 @@ class ScannedTicket:
 class TicketService:
     """Ticket scanning at the entrance (FR8)."""
 
-    def __init__(self, orders: OrderRepository, screenings: ScreeningRepository) -> None:
+    def __init__(
+        self, orders: OrderRepository, screenings: ScreeningRepository, events: EventRecorder | None = None
+    ) -> None:
         self.orders = orders
         self.screenings = screenings
+        self.events = events or EventRecorder.disabled()
 
     async def scan(self, screening_id: ObjectId, code: str) -> ScannedTicket:
         """Let a ticket in to the screening the staff member is checking, once."""
@@ -29,6 +33,7 @@ class TicketService:
         order = await self.orders.scan_ticket(code, screening.id, to_millis(datetime.now(UTC)))
         if order is None:
             raise await self._why_not_scanned(code, screening)
+        self.events.ticket_scan(order, screening)
         return ScannedTicket(order=order, ticket=_ticket(order, code))
 
     async def _why_not_scanned(self, code: str, screening: Screening) -> DomainError:

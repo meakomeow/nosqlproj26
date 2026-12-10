@@ -11,6 +11,7 @@ from app.domain.errors import NotFound, Unauthorized
 from app.domain.user import Role, User
 from app.repositories.session_store import SessionStore
 from app.repositories.user_repository import UserRepository
+from app.services.event_recorder import EventRecorder
 
 _hasher = PasswordHasher()
 
@@ -27,9 +28,10 @@ class NewUser:
 class AuthService:
     """Registration, login and sessions (FR1)."""
 
-    def __init__(self, users: UserRepository, sessions: SessionStore) -> None:
+    def __init__(self, users: UserRepository, sessions: SessionStore, events: EventRecorder | None = None) -> None:
         self.users = users
         self.sessions = sessions
+        self.events = events or EventRecorder.disabled()
 
     async def register(self, data: NewUser, role: Role = Role.CUSTOMER) -> User:
         user = User(
@@ -43,6 +45,7 @@ class AuthService:
             created_at=datetime.now(UTC),
         )
         await self.users.add(user)
+        self.events.registration(user)
         return user
 
     async def login(self, email: str, password: str) -> tuple[str, User]:
@@ -54,6 +57,7 @@ class AuthService:
         if not await _password_matches(password_hash, password) or user is None:
             raise Unauthorized("Wrong email or password", code="invalid_credentials")
         token = await self.sessions.create(user.id)
+        self.events.login(user)
         return token, user
 
     async def logout(self, token: str) -> None:

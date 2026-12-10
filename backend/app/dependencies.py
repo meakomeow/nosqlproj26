@@ -15,12 +15,13 @@ from app.db.clients import Databases
 from app.domain.errors import Forbidden, ServiceUnavailable, Unauthorized
 from app.domain.user import Role, User
 from app.repositories.cinema_repository import CinemaRepository
+from app.repositories.event_store import EventStore, ensure_clickhouse
 from app.repositories.hall_repository import HallRepository
 from app.repositories.hold_store import HoldStore
 from app.repositories.movie_repository import MovieRepository
 from app.repositories.order_repository import OrderRepository
 from app.repositories.promo_code_repository import PromoCodeRepository
-from app.repositories.response_cache import ResponseCache
+from app.repositories.response_cache import REPORTS, ResponseCache
 from app.repositories.review_repository import ReviewRepository
 from app.repositories.screening_repository import ScreeningRepository
 from app.repositories.session_store import SessionStore
@@ -28,7 +29,9 @@ from app.repositories.user_repository import UserRepository
 from app.services.account_service import AccountService
 from app.services.auth_service import AuthService
 from app.services.catalog_service import CatalogService
+from app.services.event_recorder import EventRecorder
 from app.services.order_service import OrderService
+from app.services.report_service import ReportService
 from app.services.review_service import ReviewService
 from app.services.schedule_service import ScheduleService
 from app.services.seat_service import SeatService
@@ -47,12 +50,29 @@ def get_dbs(request: Request) -> Databases:
     return request.app.state.dbs
 
 
-def get_auth_service(dbs: Annotated[Databases, Depends(get_dbs)]) -> AuthService:
-    return AuthService(UserRepository(dbs.mongo), SessionStore(dbs.redis, settings.session_ttl_seconds))
+def event_store_of(dbs: Databases) -> Callable[[], Awaitable[EventStore]]:
+    """Opens the ClickHouse connection only when an event is written or a report is read."""
+
+    async def store() -> EventStore:
+        await ensure_clickhouse(dbs.settings)
+        return EventStore(await dbs.clickhouse())
+
+    return store
+
+
+def get_events(dbs: Annotated[Databases, Depends(get_dbs)]) -> EventRecorder:
+    db = dbs.mongo
+    return EventRecorder(event_store_of(dbs), MovieRepository(db), HallRepository(db), ScreeningRepository(db))
+
+
+def get_auth_service(
+    dbs: Annotated[Databases, Depends(get_dbs)], events: Annotated[EventRecorder, Depends(get_events)]
+) -> AuthService:
+    return AuthService(UserRepository(dbs.mongo), SessionStore(dbs.redis, settings.session_ttl_seconds), events)
 
 
 def get_cache(dbs: Annotated[Databases, Depends(get_dbs)]) -> ResponseCache:
-    return ResponseCache(dbs.redis, settings.cache_ttl_seconds)
+    return ResponseCache(dbs.redis, settings.cache_ttl_seconds, {REPORTS: settings.report_cache_ttl_seconds})
 
 
 def get_catalog_service(
@@ -63,7 +83,9 @@ def get_catalog_service(
 
 
 def get_schedule_service(
-    dbs: Annotated[Databases, Depends(get_dbs)], cache: Annotated[ResponseCache, Depends(get_cache)]
+    dbs: Annotated[Databases, Depends(get_dbs)],
+    cache: Annotated[ResponseCache, Depends(get_cache)],
+    events: Annotated[EventRecorder, Depends(get_events)],
 ) -> ScheduleService:
     db = dbs.mongo
     return ScheduleService(
@@ -74,6 +96,7 @@ def get_schedule_service(
         OrderRepository(db),
         cache,
         ZoneInfo(settings.timezone),
+        events,
     )
 
 
@@ -82,21 +105,36 @@ def get_hold_store(dbs: Annotated[Databases, Depends(get_dbs)]) -> HoldStore:
 
 
 def get_seat_service(
-    dbs: Annotated[Databases, Depends(get_dbs)], holds: Annotated[HoldStore, Depends(get_hold_store)]
+    dbs: Annotated[Databases, Depends(get_dbs)],
+    holds: Annotated[HoldStore, Depends(get_hold_store)],
+    events: Annotated[EventRecorder, Depends(get_events)],
 ) -> SeatService:
     db = dbs.mongo
-    return SeatService(ScreeningRepository(db), HallRepository(db), OrderRepository(db), holds)
+    return SeatService(ScreeningRepository(db), HallRepository(db), OrderRepository(db), holds, events)
 
 
 def get_order_service(
-    dbs: Annotated[Databases, Depends(get_dbs)], holds: Annotated[HoldStore, Depends(get_hold_store)]
+    dbs: Annotated[Databases, Depends(get_dbs)],
+    holds: Annotated[HoldStore, Depends(get_hold_store)],
+    events: Annotated[EventRecorder, Depends(get_events)],
 ) -> OrderService:
     db = dbs.mongo
-    return OrderService(ScreeningRepository(db), HallRepository(db), OrderRepository(db), PromoCodeRepository(db), holds)
+    return OrderService(
+        ScreeningRepository(db), HallRepository(db), OrderRepository(db), PromoCodeRepository(db), holds, events
+    )
 
 
-def get_ticket_service(dbs: Annotated[Databases, Depends(get_dbs)]) -> TicketService:
-    return TicketService(OrderRepository(dbs.mongo), ScreeningRepository(dbs.mongo))
+def get_ticket_service(
+    dbs: Annotated[Databases, Depends(get_dbs)], events: Annotated[EventRecorder, Depends(get_events)]
+) -> TicketService:
+    return TicketService(OrderRepository(dbs.mongo), ScreeningRepository(dbs.mongo), events)
+
+
+def get_report_service(dbs: Annotated[Databases, Depends(get_dbs)]) -> ReportService:
+    db = dbs.mongo
+    return ReportService(
+        event_store_of(dbs), MovieRepository(db), CinemaRepository(db), HallRepository(db), ZoneInfo(settings.timezone)
+    )
 
 
 def get_review_service(
@@ -160,3 +198,5 @@ Orders = Annotated[OrderService, Depends(get_order_service)]
 Tickets = Annotated[TicketService, Depends(get_ticket_service)]
 Reviews = Annotated[ReviewService, Depends(get_review_service)]
 Account = Annotated[AccountService, Depends(get_account_service)]
+Events = Annotated[EventRecorder, Depends(get_events)]
+Reports = Annotated[ReportService, Depends(get_report_service)]

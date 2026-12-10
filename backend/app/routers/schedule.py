@@ -4,7 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, Query, Response, status
 
 from app.config import settings
-from app.dependencies import Admin, Cache, Schedule
+from app.dependencies import Admin, Cache, Events, OptionalUser, Schedule
 from app.repositories.base import parse_object_id
 from app.routers.cinemas import ADMIN_ERRORS
 from app.schemas.catalog import MovieOut
@@ -25,6 +25,8 @@ async def get_schedule(
     response: Response,
     schedule: Schedule,
     cache: Cache,
+    events: Events,
+    user: OptionalUser,
     on: Annotated[date | None, Query(alias="date", description="A day in the cinemas' time zone; today if left out")] = None,
     cinema_id: str | None = None,
     movie_id: str | None = None,
@@ -41,13 +43,16 @@ async def get_schedule(
         )
         return result.model_dump(mode="json")
 
+    events.schedule_view(user, cinema, movie)
     body, hit = await cache.get_or_build(f"schedule:{day.isoformat()}:{cinema or '*'}:{movie or '*'}", build)
     mark_cache(response, hit)
     return ScheduleResponse.model_validate(body)
 
 
 @router.get("/movies/{movie_id}/page", responses={200: {"headers": CACHE_HEADER}, 404: {"model": ErrorResponse}})
-async def movie_page(movie_id: str, response: Response, schedule: Schedule, cache: Cache) -> MoviePageResponse:
+async def movie_page(
+    movie_id: str, response: Response, schedule: Schedule, cache: Cache, events: Events, user: OptionalUser
+) -> MoviePageResponse:
     """A movie with its screenings in the next 14 days (FR4). Cached in Redis."""
     movie_oid = parse_object_id(movie_id, "movie")
 
@@ -60,6 +65,7 @@ async def movie_page(movie_id: str, response: Response, schedule: Schedule, cach
 
     body, hit = await cache.get_or_build(f"movie-page:{movie_oid}", build)
     mark_cache(response, hit)
+    events.movie_view(str(movie_oid), body["movie"]["genres"], user)
     return MoviePageResponse.model_validate(body)
 
 

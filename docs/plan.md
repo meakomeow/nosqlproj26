@@ -96,15 +96,15 @@ FastAPI app, MongoDB, Redis and ClickHouse in Docker Compose, `/health`, React s
 
 **Done when:** tests cover a duplicate review (409), a review without a visit (403) and the export contents.
 
-### Step 9. Events and analytics (FR12)
+### Step 9. Events and analytics (FR12) (done)
 
-- ClickHouse `events` table, created by `init_db.py`.
-- An event recorder used by the services: registration, login, movie page view, schedule view, seat hold, purchase, refund, ticket scan. Insert with ClickHouse `async_insert` so single events are batched on the server.
-- Report endpoints for the 7 reports in the requirements, admin only, cached in Redis.
+- ClickHouse `events` table, created on startup (or on first use if ClickHouse was down then). One wide row per event that already carries what reports group by (genres, cinema, hall size, buyer's birth year), so reports never join.
+- An event recorder used by the services: registration, login, movie page view, schedule view, seat hold, purchase, refund, ticket scan, plus screening scheduled and cancelled for occupancy. Each event is written in a background task with ClickHouse `async_insert`, so recording never slows down or fails a request.
+- Report endpoints under `/admin/reports` for the 7 reports in the requirements, admin only, cached in Redis for 60 seconds.
 
 **Done when:** each report returns correct numbers for a small known set of test events.
 
-### Step 10. Seed data
+### Step 10. Seed data (done)
 
 - `scripts/seed.py`: 3 cinemas, about 8 halls, about 30 movies, 2 weeks of screenings ahead, a few hundred users, and 3 months of past orders and matching events so the reports look real.
 - Fixed demo accounts for a customer, a staff member and an admin.

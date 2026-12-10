@@ -6,6 +6,8 @@ from redis.asyncio import Redis
 
 # Schedules and movie pages: cleared by any change to cinemas, halls, movies or screenings.
 CATALOG = "catalog"
+# Analytics reports: never cleared, they just expire (see REPORT_CACHE_TTL_SECONDS).
+REPORTS = "reports"
 
 
 def rating_scope(movie_id: object) -> str:
@@ -23,9 +25,10 @@ class ResponseCache:
     outdated result, but under the old generation, where nobody looks.
     """
 
-    def __init__(self, redis: Redis, ttl_seconds: int) -> None:
+    def __init__(self, redis: Redis, ttl_seconds: int, scope_ttls: dict[str, int] | None = None) -> None:
         self.redis = redis
         self.ttl = ttl_seconds
+        self.scope_ttls = scope_ttls or {}
 
     @staticmethod
     def _generation_key(scope: str) -> str:
@@ -45,7 +48,7 @@ class ResponseCache:
         if cached is not None:
             return json.loads(cached), True
         value = await build()
-        await self.redis.set(key, json.dumps(value), ex=self.ttl)
+        await self.redis.set(key, json.dumps(value), ex=self.scope_ttls.get(scope, self.ttl))
         return value, False
 
     async def clear(self, scope: str = CATALOG) -> None:

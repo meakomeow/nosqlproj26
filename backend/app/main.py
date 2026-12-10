@@ -12,8 +12,10 @@ from app.dependencies import require_database_ready
 from app.errors import install_error_handlers
 from app.repositories.session_store import SessionStore
 from app.repositories.user_repository import UserRepository
-from app.routers import account, auth, cinemas, health, movies, orders, reviews, schedule, seats, tickets, users
+from app.repositories.event_store import init_clickhouse
+from app.routers import account, auth, cinemas, health, movies, orders, reports, reviews, schedule, seats, tickets, users
 from app.services.auth_service import AuthService
+from app.services.event_recorder import wait_for_pending_events
 
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger(__name__)
@@ -22,8 +24,13 @@ SETUP_RETRY_MAX_SECONDS = 30
 
 
 async def prepare_databases(dbs: Databases) -> None:
-    """Apply validators and indexes, and create the development admin."""
+    """Apply validators and indexes, create the events table and the development admin."""
     await init_mongo(dbs.mongo)
+    try:
+        await init_clickhouse(settings)
+    except Exception:
+        # Analytics are optional: the API works without them, events are dropped meanwhile.
+        log.exception("ClickHouse setup failed; events won't be recorded until it's back")
     if settings.dev_admin_email:
         if not settings.dev_admin_password:
             log.warning("DEV_ADMIN_EMAIL is set but DEV_ADMIN_PASSWORD is empty; not creating the admin")
@@ -67,13 +74,14 @@ async def lifespan(app: FastAPI):
         retry_task.cancel()
         with suppress(asyncio.CancelledError):
             await retry_task
+    await wait_for_pending_events(timeout=5)
     await app.state.dbs.close()
 
 
 app = FastAPI(
     title="Cinema API",
     description="Cinema chain booking system: schedules, seat holds, tickets, reviews and analytics.",
-    version="0.8.0",
+    version="0.10.0",
     lifespan=lifespan,
 )
 
@@ -88,6 +96,6 @@ app.add_middleware(
 install_error_handlers(app)
 
 app.include_router(health.router)
-API_ROUTERS = (auth, users, account, cinemas, movies, schedule, seats, orders, tickets, reviews)
+API_ROUTERS = (auth, users, account, cinemas, movies, schedule, seats, orders, tickets, reviews, reports)
 for module in API_ROUTERS:
     app.include_router(module.router, dependencies=[Depends(require_database_ready)])

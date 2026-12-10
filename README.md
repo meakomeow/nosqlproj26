@@ -32,6 +32,16 @@ On startup the backend creates every MongoDB collection with its validator and i
 
 For local development, `docker-compose.yml` also creates an admin account: `admin@example.com` / `admin12345`. It's off by default (`DEV_ADMIN_EMAIL` empty), so never set it in a real deployment.
 
+### Demo data
+
+```sh
+docker compose exec backend python -m scripts.seed --reset
+```
+
+Deletes all data and fills the databases with 3 cinemas, 8 halls, 30 movies, screenings from 90 days ago to 14 days ahead, about 300 customers, about 70 000 orders, reviews and the matching analytics events (takes about 15 seconds). Without `--reset` it refuses to run on a database that has data. Demo accounts, password `demo12345`: `customer@example.com` (one past visit and one upcoming order) and `staff@example.com`. Promo codes: `WELCOME10`, `WINTER20`.
+
+Analytics reports are under `/admin/reports` in the API docs.
+
 ### Tests
 
 With the containers running:

@@ -14,6 +14,7 @@ from app.repositories.movie_repository import MovieRepository
 from app.repositories.order_repository import OrderRepository
 from app.repositories.response_cache import ResponseCache
 from app.repositories.screening_repository import ScreeningRepository
+from app.services.event_recorder import EventRecorder
 
 # How far ahead a movie page lists screenings.
 MOVIE_PAGE_DAYS = 14
@@ -52,6 +53,7 @@ class ScheduleService:
         orders: OrderRepository,
         cache: ResponseCache,
         timezone: ZoneInfo,
+        events: EventRecorder | None = None,
     ) -> None:
         self.screenings = screenings
         self.movies = movies
@@ -60,6 +62,7 @@ class ScheduleService:
         self.orders = orders
         self.cache = cache
         self.timezone = timezone
+        self.events = events or EventRecorder.disabled()
 
     async def create_screening(self, new: NewScreening) -> Screening:
         movie = await self.movies.get(new.movie_id)
@@ -89,6 +92,7 @@ class ScheduleService:
             }
             raise
         await self.cache.clear()
+        self.events.screening_scheduled(screening, hall)
         return screening
 
     async def get_screening(self, screening_id: ObjectId) -> Screening:
@@ -103,8 +107,13 @@ class ScheduleService:
         """
         now = datetime.now(UTC)
         screening = await self.screenings.cancel(screening_id, now)
+        # Read first, only for the analytics events: the refund itself is one update_many.
+        to_refund = await self.orders.paid_for_screening(screening_id)
         await self.orders.refund_screening(screening_id, now)
         await self.cache.clear()
+        self.events.screening_cancelled(screening)
+        for order in to_refund:
+            self.events.refund(order)
         return screening
 
     def today(self) -> date:
