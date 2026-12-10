@@ -12,7 +12,7 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 
 @router.post(
-    "/register",
+    "/register", summary="Create a customer account",
     status_code=status.HTTP_201_CREATED,
     responses={409: {"model": ErrorResponse, "description": "Email is already registered"}},
 )
@@ -22,14 +22,18 @@ async def register(body: RegisterRequest, auth: Auth) -> UserOut:
     return UserOut.from_user(user)
 
 
-@router.post("/login", responses={401: {"model": ErrorResponse, "description": "Wrong email or password"}})
+@router.post(
+    "/login",
+    summary="Log in and get a session token",
+    responses={401: {"model": ErrorResponse, "description": "Wrong email or password"}},
+)
 async def login(body: LoginRequest, auth: Auth) -> LoginResponse:
     """Start a session. Send the returned token as `Authorization: Bearer <token>`."""
     token, user = await auth.login(body.email, body.password)
     return LoginResponse(access_token=token, expires_in=settings.session_ttl_seconds, user=UserOut.from_user(user))
 
 
-@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+@router.post("/logout", summary="Log out (end the session)", status_code=status.HTTP_204_NO_CONTENT)
 async def logout(_: CurrentUser, token: Annotated[str, Depends(get_token)], auth: Auth) -> None:
     """End the current session."""
     await auth.logout(token)

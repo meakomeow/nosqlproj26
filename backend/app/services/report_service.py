@@ -14,7 +14,8 @@ from bson import ObjectId
 from bson.errors import InvalidId
 
 from app.repositories.cinema_repository import CinemaRepository
-from app.repositories.event_store import EventStore
+from app.domain.errors import ServiceUnavailable
+from app.repositories.event_store import CLICKHOUSE_DOWN, EventStore
 from app.repositories.hall_repository import HallRepository
 from app.repositories.movie_repository import MovieRepository
 from app.schemas.reports import (
@@ -91,7 +92,13 @@ class ReportService:
         }[period]
 
     async def _rows(self, sql: str, params: dict[str, Any]) -> list[dict[str, Any]]:
-        return await (await self._store()).rows(sql, params)
+        store = await self._store()  # 503 if ClickHouse can't be reached
+        try:
+            return await store.rows(sql, params)
+        except CLICKHOUSE_DOWN as exc:
+            raise ServiceUnavailable(
+                "The analytics database isn't answering; try again shortly", code="analytics_unavailable"
+            ) from exc
 
     async def _titles(self, ids: set[str]) -> dict[str, str]:
         oids = {oid for oid in map(_oid, ids) if oid}

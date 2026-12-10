@@ -7,7 +7,7 @@ from pydantic import AwareDatetime, BaseModel, BeforeValidator, Field, StringCon
 from app.db.collections import SEAT_ID_PATTERN
 from app.domain.catalog import SeatType, seat_id
 from app.domain.order import MAX_TICKETS_PER_ORDER, Order, OrderStatus, PromoCode, Ticket
-from app.schemas.common import ObjectIdStr, RequestModel
+from app.schemas.common import ObjectIdStr, RequestModel, example
 from app.services.order_service import NewPromoCode
 from app.services.seat_service import SeatMap, SeatState
 
@@ -24,6 +24,8 @@ PromoCodeStr = Annotated[
 
 
 class HoldRequest(RequestModel):
+    model_config = example({"seat": "A-3"})
+
     seat: SeatId
 
 
@@ -79,11 +81,13 @@ class SeatMapOut(BaseModel):
 
 
 class CheckoutRequest(RequestModel):
+    model_config = example({"screening_id": "6759a1f04c1e2b3a4d5e6f70", "seats": ["A-3", "A-4"], "promo_code": "WELCOME10"})
+
     screening_id: ObjectIdStr
     seats: list[SeatId] = Field(
         min_length=1, max_length=MAX_TICKETS_PER_ORDER, description="Seats you hold, 1 to 8", examples=[["A-3", "A-4"]]
     )
-    promo_code: PromoCodeStr | None = Field(default=None, examples=["WINTER10"])
+    promo_code: PromoCodeStr | None = Field(default=None, examples=["WELCOME10"])
 
     @field_validator("seats")
     @classmethod
@@ -139,6 +143,16 @@ class OrderOut(BaseModel):
 
 
 class PromoCodeIn(RequestModel):
+    model_config = example(
+        {
+            "code": "SPRING15",
+            "discount_percent": 15,
+            "valid_from": "2027-03-01T00:00:00+02:00",
+            "valid_to": "2027-05-31T23:59:59+03:00",
+            "usage_limit": 500,
+        }
+    )
+
     code: PromoCodeStr = Field(examples=["WINTER10"])
     discount_percent: int = Field(ge=1, le=100, examples=[10])
     valid_from: AwareDatetime = Field(examples=["2026-12-01T00:00:00+02:00"])

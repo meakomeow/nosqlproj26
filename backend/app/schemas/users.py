@@ -4,12 +4,16 @@ from typing import Annotated
 from pydantic import BaseModel, EmailStr, Field, StringConstraints, field_validator
 
 from app.domain.user import Role, User
-from app.schemas.common import RequestModel
+from app.schemas.common import RequestModel, example
 
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 
 
 class RegisterRequest(RequestModel):
+    model_config = example(
+        {"name": "Ona", "surname": "Petraitė", "birth_year": 1999, "email": "ona@example.com", "password": "correct-horse-9"}
+    )
+
     name: Name
     surname: Name
     birth_year: int = Field(ge=1900, examples=[1999])
@@ -25,11 +29,15 @@ class RegisterRequest(RequestModel):
 
 
 class LoginRequest(RequestModel):
+    model_config = example({"email": "customer@example.com", "password": "demo12345"})  # the seeded demo customer
+
     email: EmailStr
     password: str = Field(min_length=1, max_length=128)
 
 
 class SetRoleRequest(RequestModel):
+    model_config = example({"role": "staff"})
+
     role: Role
 
 

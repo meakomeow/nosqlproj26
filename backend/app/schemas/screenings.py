@@ -8,7 +8,7 @@ from pydantic import AwareDatetime, BaseModel, Field
 from app.domain.catalog import AgeRating, Format, SeatType
 from app.domain.screening import Screening, ScreeningStatus
 from app.schemas.catalog import MovieOut
-from app.schemas.common import ObjectIdStr, RequestModel, text
+from app.schemas.common import ObjectIdStr, RequestModel, text, example
 from app.services.schedule_service import NewScreening, ScheduleEntry
 
 Price = Annotated[Decimal, Field(ge=0, max_digits=7, decimal_places=2, examples=["9.50"])]
@@ -30,11 +30,23 @@ class PricesBody(RequestModel):
 
 
 class ScreeningCreate(RequestModel):
+    model_config = example(
+        {
+            "movie_id": "6759a1f04c1e2b3a4d5e6f71",
+            "hall_id": "6759a1f04c1e2b3a4d5e6f72",
+            "starts_at": "2027-01-15T19:30:00+02:00",
+            "format": "2D",
+            "language": "en",
+            "subtitles": "lt",
+            "prices": {"standard": "8.50", "vip": "12.00", "wheelchair": "6.50"},
+        }
+    )
+
     movie_id: ObjectIdStr
     hall_id: ObjectIdStr
     starts_at: AwareDatetime = Field(
         description="With a time zone. Must be in the future and on the 15-minute grid.",
-        examples=["2026-12-20T19:30:00+02:00"],
+        examples=["2027-01-15T19:30:00+02:00"],
     )
     format: Format
     language: text(50) = Field(description="One of the movie's languages", examples=["en"])

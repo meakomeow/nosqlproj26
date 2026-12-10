@@ -4,7 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, Query, Response, status
 
 from app.config import settings
-from app.dependencies import Admin, Cache, Events, OptionalUser, Schedule
+from app.dependencies import Admin, Cache, Events, Schedule, Viewer
 from app.repositories.base import parse_object_id
 from app.routers.cinemas import ADMIN_ERRORS
 from app.schemas.catalog import MovieOut
@@ -20,13 +20,13 @@ def mark_cache(response: Response, hit: bool) -> None:
     response.headers["X-Cache"] = "HIT" if hit else "MISS"
 
 
-@router.get("/schedule", responses={200: {"headers": CACHE_HEADER}})
+@router.get("/schedule", summary="Schedule for one day", responses={200: {"headers": CACHE_HEADER}})
 async def get_schedule(
     response: Response,
     schedule: Schedule,
     cache: Cache,
     events: Events,
-    user: OptionalUser,
+    user: Viewer,
     on: Annotated[date | None, Query(alias="date", description="A day in the cinemas' time zone; today if left out")] = None,
     cinema_id: str | None = None,
     movie_id: str | None = None,
@@ -49,9 +49,13 @@ async def get_schedule(
     return ScheduleResponse.model_validate(body)
 
 
-@router.get("/movies/{movie_id}/page", responses={200: {"headers": CACHE_HEADER}, 404: {"model": ErrorResponse}})
+@router.get(
+    "/movies/{movie_id}/page",
+    summary="Movie page with upcoming screenings",
+    responses={200: {"headers": CACHE_HEADER}, 404: {"model": ErrorResponse}},
+)
 async def movie_page(
-    movie_id: str, response: Response, schedule: Schedule, cache: Cache, events: Events, user: OptionalUser
+    movie_id: str, response: Response, schedule: Schedule, cache: Cache, events: Events, user: Viewer
 ) -> MoviePageResponse:
     """A movie with its screenings in the next 14 days (FR4). Cached in Redis."""
     movie_oid = parse_object_id(movie_id, "movie")
@@ -69,13 +73,14 @@ async def movie_page(
     return MoviePageResponse.model_validate(body)
 
 
-@router.get("/screenings/{screening_id}", responses={404: {"model": ErrorResponse}})
+@router.get("/screenings/{screening_id}", summary="Get a screening", responses={404: {"model": ErrorResponse}})
 async def get_screening(screening_id: str, schedule: Schedule) -> ScreeningOut:
+    """When and where a screening is, its format, language and prices."""
     return ScreeningOut.from_screening(await schedule.get_screening(parse_object_id(screening_id, "screening")))
 
 
 @router.post(
-    "/admin/screenings",
+    "/admin/screenings", summary="Schedule a screening",
     tags=["admin"],
     status_code=status.HTTP_201_CREATED,
     responses={
@@ -94,7 +99,7 @@ async def create_screening(body: ScreeningCreate, _: Admin, schedule: Schedule) 
 
 
 @router.post(
-    "/admin/screenings/{screening_id}/cancel",
+    "/admin/screenings/{screening_id}/cancel", summary="Cancel a screening and refund its orders",
     tags=["admin"],
     responses={**ADMIN_ERRORS, 409: {"model": ErrorResponse, "description": "Already cancelled or started"}},
 )

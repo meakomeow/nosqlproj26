@@ -5,7 +5,7 @@ from bson import ObjectId
 from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 from app.domain.catalog import AgeRating, CastMember, Cinema, Format, Hall, Movie, OpeningHours, Row, Seat, SeatType
-from app.schemas.common import RequestModel, Version, text, unique
+from app.schemas.common import RequestModel, Version, example, text, unique
 
 Name = text(200)
 ShortName = text(100)
@@ -23,6 +23,15 @@ class OpeningHoursBody(RequestModel):
 
 
 class CinemaIn(RequestModel):
+    model_config = example(
+        {
+            "name": "Aurora Cinema",
+            "city": "Vilnius",
+            "address": "Gedimino pr. 1",
+            "opening_hours": {"open": "10:00", "close": "23:30"},
+        }
+    )
+
     name: Name
     city: ShortName
     address: Name
@@ -39,6 +48,16 @@ class CinemaIn(RequestModel):
 
 
 class CinemaUpdate(CinemaIn):
+    model_config = example(
+        {
+            "name": "Aurora Cinema",
+            "city": "Vilnius",
+            "address": "Gedimino pr. 1",
+            "opening_hours": {"open": "10:00", "close": "23:30"},
+            "version": 1,
+        }
+    )
+
     version: Version
 
 
@@ -76,6 +95,18 @@ class RowBody(RequestModel):
 
 
 class HallIn(RequestModel):
+    model_config = example(
+        {
+            "name": "Hall 4",
+            "formats": ["2D", "3D"],
+            "layout": [
+                {"row": "A", "seats": [{"number": 1, "type": "wheelchair"}, {"number": 2}, {"number": 3}]},
+                {"row": "B", "seats": [{"number": 1}, {"number": 2}, {"number": 3}]},
+                {"row": "C", "seats": [{"number": 1, "type": "vip"}, {"number": 2, "type": "vip"}]},
+            ],
+        }
+    )
+
     name: ShortName
     formats: list[Format] = Field(min_length=1, examples=[["2D", "3D"]])
     layout: list[RowBody] = Field(
@@ -97,6 +128,20 @@ class HallIn(RequestModel):
 
 
 class HallUpdate(HallIn):
+    model_config = example(
+        {
+            "name": "Hall 4",
+            "formats": ["2D", "3D"],
+            "layout": [
+                {"row": "A", "seats": [{"number": 1, "type": "wheelchair"}, {"number": 2}, {"number": 3}]},
+                {"row": "B", "seats": [{"number": 1}, {"number": 2}, {"number": 3}]},
+                {"row": "C", "seats": [{"number": 1, "type": "vip"}, {"number": 2, "type": "vip"}]},
+            ],
+
+            "version": 1,
+        }
+    )
+
     version: Version
 
 
@@ -133,6 +178,21 @@ class CastMemberBody(RequestModel):
 
 
 class MovieIn(RequestModel):
+    model_config = example(
+        {
+            "title": "Northern River",
+            "description": "Two sisters sail a borrowed boat to the sea.",
+            "genres": ["drama", "family"],
+            "duration_min": 112,
+            "age_rating": "N-7",
+            "release_date": "2026-11-20",
+            "languages": ["lt", "en"],
+            "poster_url": None,
+            "cast": [{"name": "Ona Petraitė", "character": "Ieva"}],
+            "directors": ["Gabija Jankauskas"],
+        }
+    )
+
     title: Name
     description: text(5000)
     genres: list[Tag] = Field(max_length=10, examples=[["drama", "sci-fi"]])
@@ -166,6 +226,23 @@ class MovieIn(RequestModel):
 
 
 class MovieUpdate(MovieIn):
+    model_config = example(
+        {
+            "title": "Northern River",
+            "description": "Two sisters sail a borrowed boat to the sea.",
+            "genres": ["drama", "family"],
+            "duration_min": 112,
+            "age_rating": "N-7",
+            "release_date": "2026-11-20",
+            "languages": ["lt", "en"],
+            "poster_url": None,
+            "cast": [{"name": "Ona Petraitė", "character": "Ieva"}],
+            "directors": ["Gabija Jankauskas"],
+
+            "version": 1,
+        }
+    )
+
     version: Version
 
 

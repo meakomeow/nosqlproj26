@@ -3,11 +3,15 @@ from typing import Any
 
 import clickhouse_connect
 from clickhouse_connect.driver.asyncclient import AsyncClient
+from clickhouse_connect.driver.exceptions import OperationalError
 
 from app.config import Settings
 from app.domain.event import Event
 
 TABLE = "events"
+
+# Errors that mean ClickHouse is down or not answering (not a bad query).
+CLICKHOUSE_DOWN = (OperationalError, OSError, TimeoutError)
 NO_TIME = datetime(1970, 1, 1, tzinfo=UTC)  # ClickHouse stand-in for "no screening start"
 
 COLUMNS = [
@@ -56,6 +60,24 @@ ORDER BY (event_type, event_time)
 ASYNC_INSERT = {"async_insert": 1, "wait_for_async_insert": 0}
 
 
+def client_options(settings: Settings, database: str) -> dict[str, Any]:
+    """Options for every ClickHouse client the API opens."""
+    return {
+        "host": settings.clickhouse_host,
+        "port": settings.clickhouse_port,
+        "username": settings.clickhouse_user,
+        "password": settings.clickhouse_password,
+        "database": database,
+        "connect_timeout": 2,
+        # Without this, a ClickHouse that accepts the connection but doesn't answer would hold a
+        # request (or a report) for the library's default of several minutes.
+        "send_receive_timeout": settings.clickhouse_timeout_seconds,
+        # One client serves many requests at once, and ClickHouse refuses parallel queries in one
+        # session. 1.14 creates no session id by default; this keeps it that way across upgrades.
+        "autogenerate_session_id": False,
+    }
+
+
 # Databases whose events table is known to exist, so it is created once per process.
 _ready: set[str] = set()
 
@@ -68,14 +90,7 @@ async def ensure_clickhouse(settings: Settings) -> None:
 
 async def init_clickhouse(settings: Settings) -> None:
     """Create the database and the events table if they don't exist."""
-    client = await clickhouse_connect.get_async_client(
-        host=settings.clickhouse_host,
-        port=settings.clickhouse_port,
-        username=settings.clickhouse_user,
-        password=settings.clickhouse_password,
-        database="default",
-        connect_timeout=2,
-    )
+    client = await clickhouse_connect.get_async_client(**client_options(settings, "default"))
     try:
         await client.command(f"CREATE DATABASE IF NOT EXISTS `{settings.clickhouse_db}`")
         await client.command(CREATE_TABLE.format(table=f"`{settings.clickhouse_db}`.{TABLE}"))

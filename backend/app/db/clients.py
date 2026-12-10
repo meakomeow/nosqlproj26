@@ -13,6 +13,7 @@ from pymongo.asynchronous.database import AsyncDatabase
 from redis.asyncio import Redis
 
 from app.config import Settings
+from app.repositories.event_store import client_options
 
 
 @dataclass
@@ -38,12 +39,7 @@ class Databases:
         async with self._clickhouse_lock:  # parallel first requests would each open a client
             if self._clickhouse is None:
                 self._clickhouse = await clickhouse_connect.get_async_client(
-                    host=self.settings.clickhouse_host,
-                    port=self.settings.clickhouse_port,
-                    username=self.settings.clickhouse_user,
-                    password=self.settings.clickhouse_password,
-                    database=self.settings.clickhouse_db,
-                    connect_timeout=2,
+                    **client_options(self.settings, self.settings.clickhouse_db)
                 )
         return self._clickhouse
 

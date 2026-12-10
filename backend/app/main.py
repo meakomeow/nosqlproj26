@@ -14,6 +14,7 @@ from app.repositories.session_store import SessionStore
 from app.repositories.user_repository import UserRepository
 from app.repositories.event_store import init_clickhouse
 from app.routers import account, auth, cinemas, health, movies, orders, reports, reviews, schedule, seats, tickets, users
+from app.schemas.common import ErrorResponse
 from app.services.auth_service import AuthService
 from app.services.event_recorder import wait_for_pending_events
 
@@ -26,11 +27,6 @@ SETUP_RETRY_MAX_SECONDS = 30
 async def prepare_databases(dbs: Databases) -> None:
     """Apply validators and indexes, create the events table and the development admin."""
     await init_mongo(dbs.mongo)
-    try:
-        await init_clickhouse(settings)
-    except Exception:
-        # Analytics are optional: the API works without them, events are dropped meanwhile.
-        log.exception("ClickHouse setup failed; events won't be recorded until it's back")
     if settings.dev_admin_email:
         if not settings.dev_admin_password:
             log.warning("DEV_ADMIN_EMAIL is set but DEV_ADMIN_PASSWORD is empty; not creating the admin")
@@ -55,11 +51,21 @@ async def retry_setup(app: FastAPI) -> None:
             return
 
 
+async def prepare_clickhouse() -> None:
+    """Create the events table early. Analytics are optional, so this never holds up startup:
+    it runs in the background, and the table is also created on first use if this fails."""
+    try:
+        await init_clickhouse(settings)
+    except Exception:
+        log.exception("ClickHouse setup failed; events won't be recorded until it's back")
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     app.state.dbs = Databases(settings)
     app.state.db_ready = False
     retry_task = None
+    clickhouse_task = asyncio.create_task(prepare_clickhouse())
     try:
         await prepare_databases(app.state.dbs)
         app.state.db_ready = True
@@ -74,14 +80,53 @@ async def lifespan(app: FastAPI):
         retry_task.cancel()
         with suppress(asyncio.CancelledError):
             await retry_task
+    clickhouse_task.cancel()
+    with suppress(asyncio.CancelledError):
+        await clickhouse_task
     await wait_for_pending_events(timeout=5)
     await app.state.dbs.close()
 
 
+DESCRIPTION = """
+Booking system for a chain of cinemas: schedules, seat holds, tickets, reviews and analytics.
+
+**Trying it out.** Seed the demo data (`docker compose exec backend python -m scripts.seed --reset`), call
+`POST /auth/login` with one of the accounts below, press **Authorize** and paste the `access_token`.
+
+| Account | Password | Can |
+|---|---|---|
+| `customer@example.com` | `demo12345` | buy, refund, review |
+| `staff@example.com` | `demo12345` | also scan tickets |
+| `admin@example.com` | `admin12345` | also manage the catalogue and see reports |
+
+**Errors** all look like `{"error": {"code": "...", "message": "...", "details": ...}}`. Programs should check
+`code`: each endpoint lists the codes it can return.
+
+**Editing** a cinema, hall or movie needs the `version` you read. If someone saved in between, you get
+`409 version_conflict` instead of overwriting their change.
+"""
+
+TAGS = [
+    {"name": "auth", "description": "Accounts and sessions. A session token lasts 7 days, or until you log out (FR1)."},
+    {"name": "schedule", "description": "What's on: the day's schedule and movie pages, cached in Redis (FR3, FR4)."},
+    {"name": "seats", "description": "Seat map and 10-minute seat holds in Redis (FR5)."},
+    {"name": "orders", "description": "Checkout with promo codes, tickets with QR codes and refunds (FR6, FR7)."},
+    {"name": "reviews", "description": "Ratings and reviews by people whose ticket was scanned (FR9)."},
+    {"name": "account", "description": "Your watchlist and a download of your data (FR10, FR11)."},
+    {"name": "users", "description": "Your profile, and roles for admins."},
+    {"name": "cinemas", "description": "Cinemas and halls with their seat layouts (FR2)."},
+    {"name": "movies", "description": "The movie catalogue (FR2)."},
+    {"name": "staff", "description": "Ticket scanning at the entrance, for staff and admins (FR8)."},
+    {"name": "reports", "description": "Analytics from ClickHouse, for admins. Cached for 60 seconds (FR12)."},
+    {"name": "admin", "description": "Everything only admins can do, also listed under its own topic."},
+    {"name": "health", "description": "Whether the databases answer. Works before setup has finished."},
+]
+
 app = FastAPI(
     title="Cinema API",
-    description="Cinema chain booking system: schedules, seat holds, tickets, reviews and analytics.",
-    version="0.10.0",
+    description=DESCRIPTION.strip(),
+    version="0.12.0",
+    openapi_tags=TAGS,
     lifespan=lifespan,
 )
 
@@ -98,4 +143,8 @@ install_error_handlers(app)
 app.include_router(health.router)
 API_ROUTERS = (auth, users, account, cinemas, movies, schedule, seats, orders, tickets, reviews, reports)
 for module in API_ROUTERS:
-    app.include_router(module.router, dependencies=[Depends(require_database_ready)])
+    app.include_router(
+        module.router,
+        dependencies=[Depends(require_database_ready)],
+        responses={503: {"model": ErrorResponse, "description": "Database setup isn't done yet (`database_not_ready`)"}},
+    )

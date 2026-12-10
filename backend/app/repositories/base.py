@@ -62,8 +62,10 @@ class MongoRepository[T: Entity]:
             raise self.not_found()
         return entity
 
-    async def find_many(self, query: dict[str, Any], sort: list[tuple[str, int]] | None = None) -> list[T]:
-        docs = await self.collection.find(query, sort=sort).to_list()
+    async def find_many(
+        self, query: dict[str, Any], sort: list[tuple[str, int]] | None = None, limit: int = 0
+    ) -> list[T]:
+        docs = await self.collection.find(query, sort=sort, limit=limit).to_list()
         return [self.to_entity(doc) for doc in docs]
 
     async def find_by_ids(self, ids: set[ObjectId]) -> dict[ObjectId, T]:

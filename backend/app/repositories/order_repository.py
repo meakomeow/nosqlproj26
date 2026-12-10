@@ -79,9 +79,6 @@ class OrderRepository(MongoRepository[Order]):
         sold = {t["seat"] for doc in docs for t in doc["tickets"]}
         return sold & set(among) if among is not None else sold
 
-    async def paid_for_screening(self, screening_id: ObjectId) -> list[Order]:
-        return await self.find_many({"screening_id": screening_id, "status": PAID})
-
     async def list_for_user(self, user_id: ObjectId) -> list[Order]:
         return await self.find_many({"user_id": user_id}, sort=[("created_at", -1)])
 
@@ -104,13 +101,21 @@ class OrderRepository(MongoRepository[Order]):
         )
         return self.to_entity(doc) if doc else None
 
-    async def refund_screening(self, screening_id: ObjectId, now: datetime) -> int:
-        """Refund every paid order of a cancelled screening, whatever the deadline. Returns how many."""
-        result = await self.collection.update_many(
+    async def refund_screening(self, screening_id: ObjectId, now: datetime) -> list[Order]:
+        """Refund every paid order of a cancelled screening, whatever the deadline.
+
+        One conditional update per order rather than one update_many, so the caller learns exactly
+        which orders *this call* refunded: a customer's own refund or another caller running at the
+        same time gets the others, and each refund is reported once (for analytics events).
+        """
+        refunded = []
+        while doc := await self.collection.find_one_and_update(
             {"screening_id": screening_id, "status": PAID},
             {"$set": {"status": OrderStatus.REFUNDED.value, "refunded_at": now}},
-        )
-        return result.modified_count
+            return_document=ReturnDocument.AFTER,
+        ):
+            refunded.append(self.to_entity(doc))
+        return refunded
 
     async def find_by_ticket_code(self, code: str) -> Order | None:
         doc = await self.collection.find_one({"tickets.code": code})

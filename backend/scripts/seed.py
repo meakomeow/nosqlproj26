@@ -333,21 +333,24 @@ def add_order_events(plan: Plan, order: Order, user: User, fields: dict, bought_
                                  seat_types=["standard"], **fields))
 
 
-def build_reviews(plan: Plan) -> None:
-    """About a fifth of users who were let in to a film review it, once per film."""
+def build_reviews(plan: Plan, now: datetime) -> None:
+    """About a fifth of users who were let in to a film review it, once per film, before `now`."""
     screenings = {s.id: s for s in plan.screenings}
     reviewed: set[tuple[ObjectId, ObjectId]] = set()
     for order in plan.orders:
         scanned = [t.scanned_at for t in order.tickets if t.scanned_at]
-        movie_id = screenings[order.screening_id].movie_id
-        if not scanned or (order.user_id, movie_id) in reviewed or rng.random() > 0.2:
+        screening = screenings[order.screening_id]
+        movie_id = screening.movie_id
+        if not scanned or screening.ends_at > now or (order.user_id, movie_id) in reviewed or rng.random() > 0.2:
             continue
+        # Written up to two days after the film, and never after the seed runs.
+        written = min(screening.ends_at + timedelta(hours=rng.randint(1, 48)), now)
         reviewed.add((order.user_id, movie_id))
         rating = max(1, min(10, round(rng.gauss(plan.quality[movie_id], 1.6))))
         texts = next(t for (low, high), t in REVIEW_TEXT.items() if low <= rating <= high)
         plan.reviews.append(
             Review(id=ObjectId(), user_id=order.user_id, movie_id=movie_id, rating=rating, text=rng.choice(texts),
-                   created_at=to_millis(screenings[order.screening_id].ends_at + timedelta(hours=rng.randint(1, 48))))
+                   created_at=to_millis(written))
         )
 
 
@@ -368,9 +371,18 @@ def give_demo_customer_tickets(plan: Plan, customer: User, now: datetime) -> Non
     halls = {h.id: h for h in plan.halls}
     sold = {(o.screening_id, seat) for o in plan.orders if o.status is OrderStatus.PAID for seat in o.seats}
     reviewed = {r.movie_id for r in plan.reviews if r.user_id == customer.id}
-    past = next(s for s in reversed(plan.screenings) if s.ends_at < now - timedelta(days=1) and s.movie_id not in reviewed)
-    future = next(s for s in plan.screenings if s.starts_at > now + timedelta(days=2))
+    past = next(
+        (s for s in reversed(plan.screenings) if s.ends_at < now - timedelta(days=1) and s.movie_id not in reviewed),
+        None,
+    )
+    # Upcoming and still refundable; ideally a couple of days ahead, else the latest there is.
+    upcoming = sorted(
+        (s for s in plan.screenings if s.starts_at > now + REFUND_DEADLINE + timedelta(hours=1)), key=lambda s: s.starts_at
+    )
+    future = next((s for s in upcoming if s.starts_at > now + timedelta(days=2)), upcoming[-1] if upcoming else None)
     for screening, scanned in ((past, True), (future, False)):
+        if screening is None:  # e.g. --days-back 0 or --days-ahead 0
+            continue
         free = [
             (seat, kind)
             for seat, kind in halls[screening.hall_id].seats().items()
@@ -449,7 +461,7 @@ async def main(reset: bool, users: int, days_back: int, days_ahead: int) -> None
                            valid_to=to_millis(now + timedelta(days=60)), usage_limit=50)
         plan.promo_codes += [welcome, winter]
         build_orders(plan, now, welcome)
-        build_reviews(plan)
+        build_reviews(plan, now)
         # Added after the random orders, so the demo customer has only the two orders below.
         customer, _staff = add_demo_accounts(plan, password_hash, now)
         give_demo_customer_tickets(plan, customer, now)

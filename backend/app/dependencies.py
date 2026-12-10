@@ -15,7 +15,7 @@ from app.db.clients import Databases
 from app.domain.errors import Forbidden, ServiceUnavailable, Unauthorized
 from app.domain.user import Role, User
 from app.repositories.cinema_repository import CinemaRepository
-from app.repositories.event_store import EventStore, ensure_clickhouse
+from app.repositories.event_store import CLICKHOUSE_DOWN, EventStore, ensure_clickhouse
 from app.repositories.hall_repository import HallRepository
 from app.repositories.hold_store import HoldStore
 from app.repositories.movie_repository import MovieRepository
@@ -50,12 +50,19 @@ def get_dbs(request: Request) -> Databases:
     return request.app.state.dbs
 
 
+def analytics_unavailable() -> ServiceUnavailable:
+    return ServiceUnavailable("The analytics database isn't reachable; try again shortly", code="analytics_unavailable")
+
+
 def event_store_of(dbs: Databases) -> Callable[[], Awaitable[EventStore]]:
     """Opens the ClickHouse connection only when an event is written or a report is read."""
 
     async def store() -> EventStore:
-        await ensure_clickhouse(dbs.settings)
-        return EventStore(await dbs.clickhouse())
+        try:
+            await ensure_clickhouse(dbs.settings)
+            return EventStore(await dbs.clickhouse())
+        except CLICKHOUSE_DOWN as exc:
+            raise analytics_unavailable() from exc
 
     return store
 
@@ -167,6 +174,23 @@ async def get_optional_user(
     return await auth.user_for_token(credentials.credentials)
 
 
+async def get_viewer(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
+    auth: Annotated[AuthService, Depends(get_auth_service)],
+) -> User | None:
+    """Who is looking at a public page, only to record it in analytics.
+
+    Unlike ``OptionalUser``, a bad or expired token is treated as anonymous: a public page must
+    keep working for a browser that still sends an old token.
+    """
+    if credentials is None:
+        return None
+    try:
+        return await auth.user_for_token(credentials.credentials)
+    except Unauthorized:
+        return None
+
+
 async def get_current_user(
     token: Annotated[str, Depends(get_token)],
     auth: Annotated[AuthService, Depends(get_auth_service)],
@@ -187,6 +211,7 @@ def require_role(*roles: Role) -> Callable[..., Awaitable[User]]:
 
 CurrentUser = Annotated[User, Depends(get_current_user)]
 OptionalUser = Annotated[User | None, Depends(get_optional_user)]
+Viewer = Annotated[User | None, Depends(get_viewer)]
 Admin = Annotated[User, Depends(require_role(Role.ADMIN))]
 Staff = Annotated[User, Depends(require_role(Role.STAFF, Role.ADMIN))]
 Auth = Annotated[AuthService, Depends(get_auth_service)]

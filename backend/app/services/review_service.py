@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 
 from bson import ObjectId
 
-from app.domain.errors import Forbidden
+from app.domain.errors import Forbidden, NotFound
 from app.domain.order import to_millis
 from app.domain.review import Rating, Review
 from app.domain.user import User
@@ -58,9 +58,16 @@ class ReviewService:
         await self.cache.clear(rating_scope(movie_id))
         return review
 
-    async def list_reviews(self, movie_id: ObjectId) -> list[ReviewWithAuthor]:
+    async def list_reviews(
+        self, movie_id: ObjectId, limit: int, before: ObjectId | None = None
+    ) -> list[ReviewWithAuthor]:
         await self.movies.get(movie_id)
-        reviews = await self.reviews.list_for_movie(movie_id)
+        after = None
+        if before is not None:
+            after = await self.reviews.get(before)
+            if after.movie_id != movie_id:
+                raise NotFound("No such review for this movie", code="review_not_found")
+        reviews = await self.reviews.list_for_movie(movie_id, limit, after)
         authors = await self.users.find_by_ids({r.user_id for r in reviews})
         return [
             ReviewWithAuthor(review=r, author=display_name(authors[r.user_id]) if r.user_id in authors else "Former user")

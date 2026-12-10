@@ -12,7 +12,7 @@ from app.domain.errors import ValidationFailed
 from app.repositories.response_cache import REPORTS
 from app.routers.cinemas import ADMIN_ERRORS
 from app.routers.schedule import CACHE_HEADER
-from app.schemas.common import ObjectIdStr
+from app.schemas.common import ErrorResponse, ObjectIdStr
 from app.schemas.reports import (
     AudienceReport,
     FunnelReport,
@@ -26,7 +26,16 @@ from app.schemas.reports import (
     TicketPriceReport,
 )
 
-router = APIRouter(prefix="/admin/reports", tags=["reports"])
+router = APIRouter(
+    prefix="/admin/reports",
+    tags=["reports"],
+    responses={
+        503: {
+            "model": ErrorResponse,
+            "description": "ClickHouse doesn't answer (`analytics_unavailable`), or setup isn't done (`database_not_ready`)",
+        }
+    },
+)
 
 RESPONSES = {**ADMIN_ERRORS, 200: {"headers": CACHE_HEADER}}
 From = Annotated[date | None, Query(alias="from", description="First day, in the cinemas' time zone; 90 days ago if left out")]
@@ -54,7 +63,7 @@ def days(reports: Reports, date_from: date | None, date_to: date | None) -> tupl
     return start, end
 
 
-@router.get("/sales", responses=RESPONSES)
+@router.get("/sales", summary="Tickets sold and revenue", responses=RESPONSES)
 async def sales(
     response: Response,
     _: Admin,
@@ -73,7 +82,7 @@ async def sales(
     )
 
 
-@router.get("/occupancy", responses=RESPONSES)
+@router.get("/occupancy", summary="Share of seats sold", responses=RESPONSES)
 async def occupancy(
     response: Response,
     _: Admin,
@@ -90,7 +99,7 @@ async def occupancy(
     )
 
 
-@router.get("/popular", responses=RESPONSES)
+@router.get("/popular", summary="Most popular movies and genres", responses=RESPONSES)
 async def popular(
     response: Response,
     _: Admin,
@@ -107,7 +116,7 @@ async def popular(
     )
 
 
-@router.get("/funnel", responses=RESPONSES)
+@router.get("/funnel", summary="Views, holds and purchases", responses=RESPONSES)
 async def funnel(
     response: Response,
     _: Admin,
@@ -125,7 +134,7 @@ async def funnel(
     )
 
 
-@router.get("/ticket-prices", responses=RESPONSES)
+@router.get("/ticket-prices", summary="Average ticket price and seat types sold", responses=RESPONSES)
 async def ticket_prices(
     response: Response, _: Admin, reports: Reports, cache: Cache, date_from: From = None, date_to: To = None
 ) -> TicketPriceReport:
@@ -136,7 +145,7 @@ async def ticket_prices(
     )
 
 
-@router.get("/audience", responses=RESPONSES)
+@router.get("/audience", summary="Tickets by age group and genre", responses=RESPONSES)
 async def audience(
     response: Response, _: Admin, reports: Reports, cache: Cache, date_from: From = None, date_to: To = None
 ) -> AudienceReport:
@@ -145,7 +154,7 @@ async def audience(
     return await cached(response, cache, f"audience:{start}:{end}", AudienceReport, lambda: reports.audience(start, end))
 
 
-@router.get("/registrations", responses=RESPONSES)
+@router.get("/registrations", summary="New accounts over time", responses=RESPONSES)
 async def registrations(
     response: Response,
     _: Admin,

@@ -1,0 +1,7221 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Cinema API",
+    "description": "Booking system for a chain of cinemas: schedules, seat holds, tickets, reviews and analytics.\n\n**Trying it out.** Seed the demo data (`docker compose exec backend python -m scripts.seed --reset`), call\n`POST /auth/login` with one of the accounts below, press **Authorize** and paste the `access_token`.\n\n| Account | Password | Can |\n|---|---|---|\n| `customer@example.com` | `demo12345` | buy, refund, review |\n| `staff@example.com` | `demo12345` | also scan tickets |\n| `admin@example.com` | `admin12345` | also manage the catalogue and see reports |\n\n**Errors** all look like `{\"error\": {\"code\": \"...\", \"message\": \"...\", \"details\": ...}}`. Programs should check\n`code`: each endpoint lists the codes it can return.\n\n**Editing** a cinema, hall or movie needs the `version` you read. If someone saved in between, you get\n`409 version_conflict` instead of overwriting their change.",
+    "version": "0.12.0"
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "Check that every database answers",
+        "description": "Check that MongoDB, Redis and ClickHouse are reachable and database setup is done.",
+        "operationId": "health_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Health Health Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/register": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Create a customer account",
+        "description": "Create a customer account (FR1).",
+        "operationId": "register_auth_register_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database setup isn't done yet (`database_not_ready`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Email is already registered",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/login": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Log in and get a session token",
+        "description": "Start a session. Send the returned token as `Authorization: Bearer <token>`.",
+        "operationId": "login_auth_login_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database setup isn't done yet (`database_not_ready`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Wrong email or password",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Log out (end the session)",
+        "description": "End the current session.",
+        "operationId": "logout_auth_logout_post",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "503": {
+            "description": "Database setup isn't done yet (`database_not_ready`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/users/me": {
+      "get": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Your profile",
+        "description": "The logged-in user.",
+        "operationId": "me_users_me_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database setup isn't done yet (`database_not_ready`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/admin/users/{user_id}/role": {
+      "put": {
+        "tags": [
+          "users",
+          "admin"
+        ],
+        "summary": "Make a user customer, staff or admin",
+        "description": "Make a user a customer, staff member or admin.",
+        "operationId": "set_role_admin_users__user_id__role_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "User Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetRoleRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database setup isn't done yet (`database_not_ready`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users/me/watchlist": {
+      "get": {
+        "tags": [
+          "account"
+        ],
+        "summary": "Your watchlist",
+        "description": "Your watchlist, in the order you added the movies (FR10).",
+        "operationId": "watchlist_users_me_watchlist_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MovieOut"
+                  },
+                  "type": "array",
+                  "title": "Response Watchlist Users Me Watchlist Get"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database setup isn't done yet (`database_not_ready`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/users/me/watchlist/{movie_id}": {
+      "put": {
+        "tags": [
+          "account"
+        ],
+        "summary": "Add a movie to your watchlist",
+        "description": "Add a movie to your watchlist. Adding it again changes nothing. Returns the whole list.",
+        "operationId": "add_to_watchlist_users_me_watchlist__movie_id__put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "movie_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Movie Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MovieOut"
+                  },
+                  "title": "Response Add To Watchlist Users Me Watchlist  Movie Id  Put"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database setup isn't done yet (`database_not_ready`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "account"
+        ],
+        "summary": "Remove a movie from your watchlist",
+        "description": "Remove a movie from your watchlist. Removing one that isn't there is fine too.",
+        "operationId": "remove_from_watchlist_users_me_watchlist__movie_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "movie_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Movie Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "503": {
+            "description": "Database setup isn't done yet (`database_not_ready`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users/me/export": {
+      "get": {
+        "tags": [
+          "account"
+        ],
+        "summary": "Download all your data (JSON)",
+        "description": "Download everything we keep about you as one JSON file (FR11): profile, orders with tickets,\nreviews and watchlist.",
+        "operationId": "export_data_users_me_export_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountExportOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database setup isn't done yet (`database_not_ready`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/cinemas": {
+      "get": {
+        "tags": [
+          "cinemas"
+        ],
+        "summary": "List cinemas",
+        "description": "All cinemas, optionally in one city.",
+        "operationId": "list_cinemas_cinemas_get",
+        "parameters": [
+          {
+            "name": "city",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "City"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CinemaOut"
+                  },
+                  "title": "Response List Cinemas Cinemas Get"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database setup isn't done yet (`database_not_ready`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/cinemas/{cinema_id}": {
+      "get": {
+        "tags": [
+          "cinemas"
+        ],
+        "summary": "Get a cinema",
+        "description": "The cinema's address and opening hours, with the `version` to send when editing it.",
+        "operationId": "get_cinema_cinemas__cinema_id__get",
+        "parameters": [
+          {
+            "name": "cinema_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Cinema Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CinemaOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database setup isn't done yet (`database_not_ready`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/cinemas/{cinema_id}/halls": {
+      "get": {
+        "tags": [
+          "cinemas"
+        ],
+        "summary": "List a cinema's halls",
+        "description": "The cinema's halls with their seat layouts.",
+        "operationId": "list_halls_cinemas__cinema_id__halls_get",
+        "parameters": [
+          {
+            "name": "cinema_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Cinema Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/HallOut"
+                  },
+                  "title": "Response List Halls Cinemas  Cinema Id  Halls Get"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database setup isn't done yet (`database_not_ready`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/halls/{hall_id}": {
+      "get": {
+        "tags": [
+          "cinemas"
+        ],
+        "summary": "Get a hall with its seat layout",
+        "description": "The hall's formats and seat layout: rows of numbered seats, each standard, VIP or wheelchair.",
+        "operationId": "get_hall_halls__hall_id__get",
+        "parameters": [
+          {
+            "name": "hall_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Hall Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HallOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database setup isn't done yet (`database_not_ready`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/cinemas": {
+      "post": {
+        "tags": [
+          "cinemas",
+          "admin"
+        ],
+        "summary": "Add a cinema",
+        "description": "Add a cinema. Its name must be unique within the city.",
+        "operationId": "create_cinema_admin_cinemas_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CinemaIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CinemaOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database setup isn't done yet (`database_not_ready`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Name taken in this city",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/admin/cinemas/{cinema_id}": {
+      "put": {
+        "tags": [
+          "cinemas",
+          "admin"
+        ],
+        "summary": "Edit a cinema",
+        "description": "Replace the cinema's details. Send the `version` you read.",
+        "operationId": "update_cinema_admin_cinemas__cinema_id__put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cinema_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Cinema Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CinemaUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CinemaOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database setup isn't done yet (`database_not_ready`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Someone changed it since you read it (`version_conflict`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "cinemas",
+          "admin"
+        ],
+        "summary": "Delete a cinema",
+        "description": "Delete a cinema that has no halls left. Delete its halls first.",
+        "operationId": "delete_cinema_admin_cinemas__cinema_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cinema_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Cinema Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "503": {
+            "description": "Database setup isn't done yet (`database_not_ready`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "The cinema still has halls",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/cinemas/{cinema_id}/halls": {
+      "post": {
+        "tags": [
+          "cinemas",
+          "admin"
+        ],
+        "summary": "Add a hall to a cinema",
+        "description": "Add a hall with its seat layout. Seat ids must be unique (422 `duplicate_seats`).",
+        "operationId": "create_hall_admin_cinemas__cinema_id__halls_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cinema_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Cinema Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HallIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HallOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database setup isn't done yet (`database_not_ready`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Name taken in this cinema",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/halls/{hall_id}": {
+      "put": {
+        "tags": [
+          "cinemas",
+          "admin"
+        ],
+        "summary": "Edit a hall",
+        "description": "Replace the hall's name, formats and layout. Send the `version` you read.\n\nThe seats can change only while the hall has no upcoming screenings.",
+        "operationId": "update_hall_admin_halls__hall_id__put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "hall_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Hall Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HallUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HallOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database setup isn't done yet (`database_not_ready`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Someone changed it since you read it (`version_conflict`), or the seats would change while the hall has upcoming screenings (`hall_has_screenings`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "cinemas",
+          "admin"
+        ],
+        "summary": "Delete a hall",
+        "description": "Delete a hall without screenings, past or upcoming: their tickets refer to it.",
+        "operationId": "delete_hall_admin_halls__hall_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "hall_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Hall Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "503": {
+            "description": "Database setup isn't done yet (`database_not_ready`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "The hall has screenings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/movies": {
+      "get": {
+        "tags": [
+          "movies"
+        ],
+        "summary": "List movies",
+        "description": "All movies, newest first, optionally of one genre.",
+        "operationId": "list_movies_movies_get",
+        "parameters": [
+          {
+            "name": "genre",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Genre"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MovieOut"
+                  },
+                  "title": "Response List Movies Movies Get"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database setup isn't done yet (`database_not_ready`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/movies/{movie_id}": {
+      "get": {
+        "tags": [
+          "movies"
+        ],
+        "summary": "Get a movie",
+        "description": "The movie's details, with the `version` to send when editing it.",
+        "operationId": "get_movie_movies__movie_id__get",
+        "parameters": [
+          {
+            "name": "movie_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Movie Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovieOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database setup isn't done yet (`database_not_ready`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/movies": {
+      "post": {
+        "tags": [
+          "movies",
+          "admin"
+        ],
+        "summary": "Add a movie",
+        "description": "Add a movie to the catalogue. Screenings can then be scheduled for it.",
+        "operationId": "create_movie_admin_movies_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MovieIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovieOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database setup isn't done yet (`database_not_ready`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/admin/movies/{movie_id}": {
+      "put": {
+        "tags": [
+          "movies",
+          "admin"
+        ],
+        "summary": "Edit a movie",
+        "description": "Replace the movie's details. Send the `version` you read.",
+        "operationId": "update_movie_admin_movies__movie_id__put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "movie_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Movie Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MovieUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovieOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database setup isn't done yet (`database_not_ready`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Someone changed it since you read it (`version_conflict`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "movies",
+          "admin"
+        ],
+        "summary": "Delete a movie",
+        "description": "Delete a movie that has no screenings.",
+        "operationId": "delete_movie_admin_movies__movie_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "movie_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Movie Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "503": {
+            "description": "Database setup isn't done yet (`database_not_ready`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "The movie has screenings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/schedule": {
+      "get": {
+        "tags": [
+          "schedule"
+        ],
+        "summary": "Schedule for one day",
+        "description": "Screenings on one day, optionally in one cinema or of one movie (FR4). Cached in Redis.",
+        "operationId": "get_schedule_schedule_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A day in the cinemas' time zone; today if left out",
+              "title": "Date"
+            },
+            "description": "A day in the cinemas' time zone; today if left out"
+          },
+          {
+            "name": "cinema_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cinema Id"
+            }
+          },
+          {
+            "name": "movie_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Movie Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleResponse"
+                }
+              }
+            },
+            "headers": {
+              "X-Cache": {
+                "description": "`HIT` if the response came from the Redis cache, else `MISS`"
+              }
+            }
+          },
+          "503": {
+            "description": "Database setup isn't done yet (`database_not_ready`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/movies/{movie_id}/page": {
+      "get": {
+        "tags": [
+          "schedule"
+        ],
+        "summary": "Movie page with upcoming screenings",
+        "description": "A movie with its screenings in the next 14 days (FR4). Cached in Redis.",
+        "operationId": "movie_page_movies__movie_id__page_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "movie_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Movie Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MoviePageResponse"
+                }
+              }
+            },
+            "headers": {
+              "X-Cache": {
+                "description": "`HIT` if the response came from the Redis cache, else `MISS`"
+              }
+            }
+          },
+          "503": {
+            "description": "Database setup isn't done yet (`database_not_ready`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/screenings/{screening_id}": {
+      "get": {
+        "tags": [
+          "schedule"
+        ],
+        "summary": "Get a screening",
+        "description": "When and where a screening is, its format, language and prices.",
+        "operationId": "get_screening_screenings__screening_id__get",
+        "parameters": [
+          {
+            "name": "screening_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Screening Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScreeningOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database setup isn't done yet (`database_not_ready`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/screenings": {
+      "post": {
+        "tags": [
+          "schedule",
+          "admin"
+        ],
+        "summary": "Schedule a screening",
+        "description": "Schedule a screening (FR3).\n\nThe hall is occupied from the start until the film ends plus 15 minutes of cleaning,\nrounded up to the 15-minute grid. Overlapping another scheduled screening in the hall is a 409.",
+        "operationId": "create_screening_admin_screenings_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScreeningCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScreeningOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database setup isn't done yet (`database_not_ready`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The hall is busy at this time (`hall_busy`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Off the 15-minute grid, in the past, or wrong format or language",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/admin/screenings/{screening_id}/cancel": {
+      "post": {
+        "tags": [
+          "schedule",
+          "admin"
+        ],
+        "summary": "Cancel a screening and refund its orders",
+        "description": "Cancel a screening that hasn't started. Its time in the hall becomes free.",
+        "operationId": "cancel_screening_admin_screenings__screening_id__cancel_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "screening_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Screening Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScreeningOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database setup isn't done yet (`database_not_ready`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Already cancelled or started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/screenings/{screening_id}/seats": {
+      "get": {
+        "tags": [
+          "seats"
+        ],
+        "summary": "Seat map of a screening",
+        "description": "The hall's seats with their prices and states: free, held, sold, or `yours` if you hold it (FR5).\n\nWorks without logging in; with a session, your own holds show as `yours`.",
+        "operationId": "seat_map_screenings__screening_id__seats_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "screening_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Screening Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeatMapOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database setup isn't done yet (`database_not_ready`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/screenings/{screening_id}/holds": {
+      "post": {
+        "tags": [
+          "seats"
+        ],
+        "summary": "Hold a seat for 10 minutes",
+        "description": "Hold a seat for 10 minutes while you choose (FR5). Holding it again restarts the 10 minutes.\n\nThe hold is a Redis key set with `SET NX EX`, so only one user can hold a seat.",
+        "operationId": "hold_seat_screenings__screening_id__holds_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "screening_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Screening Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HoldRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HoldOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database setup isn't done yet (`database_not_ready`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Held by someone else (`seat_held`), sold (`seat_sold`), more than 8 holds (`too_many_holds`), or the screening is cancelled or has started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The hall has no such seat (`unknown_seats`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/screenings/{screening_id}/holds/{seat}": {
+      "delete": {
+        "tags": [
+          "seats"
+        ],
+        "summary": "Release a held seat",
+        "description": "Release a seat you hold. Only the user holding a seat can release it.",
+        "operationId": "release_seat_screenings__screening_id__holds__seat__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "screening_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Screening Id"
+            }
+          },
+          {
+            "name": "seat",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Z]{1,2}-[0-9]{1,3}$",
+              "examples": [
+                "A-3"
+              ],
+              "title": "Seat"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "503": {
+            "description": "Database setup isn't done yet (`database_not_ready`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "You don't hold this seat (`seat_not_held`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/orders": {
+      "get": {
+        "tags": [
+          "orders"
+        ],
+        "summary": "Your orders and tickets",
+        "description": "Your orders, newest first.",
+        "operationId": "my_orders_orders_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/OrderOut"
+                  },
+                  "type": "array",
+                  "title": "Response My Orders Orders Get"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database setup isn't done yet (`database_not_ready`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "orders"
+        ],
+        "summary": "Buy the seats you hold",
+        "description": "Buy the seats you hold, optionally with a promo code (FR6). Payment is simulated.\n\nThe order and all its tickets are one MongoDB document. A unique index on the screening and\nseat (for paid orders) means a seat is sold only once, even when checkouts run at the same time.\nEach ticket gets a unique code for its QR code.",
+        "operationId": "checkout_orders_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckoutRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database setup isn't done yet (`database_not_ready`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A seat is sold (`seats_taken`, with the seats), not held by you (`seats_not_held`), the promo code is used up (`promo_code_used_up`), or the screening is cancelled or has started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Bad seats, more than 8 seats, or an expired promo code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/orders/{order_id}": {
+      "get": {
+        "tags": [
+          "orders"
+        ],
+        "summary": "Get one of your orders",
+        "description": "One of your orders with its tickets. Staff and admins can open any order.",
+        "operationId": "get_order_orders__order_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Order Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database setup isn't done yet (`database_not_ready`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/orders/{order_id}/refund": {
+      "post": {
+        "tags": [
+          "orders"
+        ],
+        "summary": "Cancel an order and get a refund",
+        "description": "Cancel your order and get a refund, up to 2 hours before the screening (FR7). The seats become free.",
+        "operationId": "refund_orders__order_id__refund_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Order Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database setup isn't done yet (`database_not_ready`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Already refunded, or less than 2 hours before the screening",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/promo-codes": {
+      "get": {
+        "tags": [
+          "orders",
+          "admin"
+        ],
+        "summary": "List promo codes",
+        "description": "Promo codes with how many times each was used.",
+        "operationId": "list_promo_codes_admin_promo_codes_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PromoCodeOut"
+                  },
+                  "type": "array",
+                  "title": "Response List Promo Codes Admin Promo Codes Get"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database setup isn't done yet (`database_not_ready`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "orders",
+          "admin"
+        ],
+        "summary": "Add a promo code",
+        "description": "Add a promo code: a discount for checkouts in a period, usable a limited number of times in total.",
+        "operationId": "create_promo_code_admin_promo_codes_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromoCodeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromoCodeOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database setup isn't done yet (`database_not_ready`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The code exists (`promo_code_taken`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/staff/screenings/{screening_id}/scan": {
+      "post": {
+        "tags": [
+          "staff"
+        ],
+        "summary": "Scan a ticket at the entrance",
+        "description": "Scan a ticket at the entrance of the screening you're checking (FR8).\n\nOne conditional update marks the ticket scanned only if it belongs to this screening, its\norder is paid and it hasn't been scanned, so a ticket gets in once even if scanned twice at once.",
+        "operationId": "scan_ticket_staff_screenings__screening_id__scan_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "screening_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Screening Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScanRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScanOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database setup isn't done yet (`database_not_ready`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Only staff and admins scan tickets",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such screening or ticket",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Already scanned (`already_scanned`), for another screening (`wrong_screening`) or refunded (`ticket_refunded`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/movies/{movie_id}/reviews": {
+      "post": {
+        "tags": [
+          "reviews"
+        ],
+        "summary": "Review a movie you saw",
+        "description": "Review a movie you saw: one of your tickets for it was scanned at the entrance (FR9). Once per movie.",
+        "operationId": "add_review_movies__movie_id__reviews_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "movie_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Movie Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database setup isn't done yet (`database_not_ready`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "You haven't seen the movie here (`not_attended`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "You've already reviewed it (`already_reviewed`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "reviews"
+        ],
+        "summary": "A movie's reviews",
+        "description": "The movie's reviews, newest first, a page at a time. Fewer than `limit` back means no more pages.",
+        "operationId": "list_reviews_movies__movie_id__reviews_get",
+        "parameters": [
+          {
+            "name": "movie_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Movie Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "Reviews per page",
+              "default": 20,
+              "title": "Limit"
+            },
+            "description": "Reviews per page"
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Id of the last review you already have; returns the ones after it",
+              "title": "Before"
+            },
+            "description": "Id of the last review you already have; returns the ones after it"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ReviewOut"
+                  },
+                  "title": "Response List Reviews Movies  Movie Id  Reviews Get"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database setup isn't done yet (`database_not_ready`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/movies/{movie_id}/rating": {
+      "get": {
+        "tags": [
+          "reviews"
+        ],
+        "summary": "A movie's average rating",
+        "description": "The movie's average rating (FR9). Cached in Redis until the movie gets a new review.",
+        "operationId": "movie_rating_movies__movie_id__rating_get",
+        "parameters": [
+          {
+            "name": "movie_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Movie Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RatingOut"
+                }
+              }
+            },
+            "headers": {
+              "X-Cache": {
+                "description": "`HIT` if the response came from the Redis cache, else `MISS`"
+              }
+            }
+          },
+          "503": {
+            "description": "Database setup isn't done yet (`database_not_ready`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/reports/sales": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "Tickets sold and revenue",
+        "description": "Tickets sold and revenue by day, week or month, optionally per cinema or movie. Refunds are subtracted.",
+        "operationId": "sales_admin_reports_sales_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "First day, in the cinemas' time zone; 90 days ago if left out",
+              "title": "From"
+            },
+            "description": "First day, in the cinemas' time zone; 90 days ago if left out"
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Last day (inclusive); today if left out",
+              "title": "To"
+            },
+            "description": "Last day (inclusive); today if left out"
+          },
+          {
+            "name": "period",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Period",
+              "default": "day"
+            }
+          },
+          {
+            "name": "group_by",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/SalesGroup",
+              "default": "none"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesReport"
+                }
+              }
+            },
+            "headers": {
+              "X-Cache": {
+                "description": "`HIT` if the response came from the Redis cache, else `MISS`"
+              }
+            }
+          },
+          "503": {
+            "description": "ClickHouse doesn't answer (`analytics_unavailable`), or setup isn't done (`database_not_ready`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/reports/occupancy": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "Share of seats sold",
+        "description": "Share of seats sold by screening, hall, weekday or hour of the start. Cancelled screenings are left out.",
+        "operationId": "occupancy_admin_reports_occupancy_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "First day, in the cinemas' time zone; 90 days ago if left out",
+              "title": "From"
+            },
+            "description": "First day, in the cinemas' time zone; 90 days ago if left out"
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Last day (inclusive); today if left out",
+              "title": "To"
+            },
+            "description": "Last day (inclusive); today if left out"
+          },
+          {
+            "name": "by",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/OccupancyBy",
+              "default": "hall"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OccupancyReport"
+                }
+              }
+            },
+            "headers": {
+              "X-Cache": {
+                "description": "`HIT` if the response came from the Redis cache, else `MISS`"
+              }
+            }
+          },
+          "503": {
+            "description": "ClickHouse doesn't answer (`analytics_unavailable`), or setup isn't done (`database_not_ready`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/reports/popular": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "Most popular movies and genres",
+        "description": "Most popular movies and genres by tickets sold.",
+        "operationId": "popular_admin_reports_popular_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "First day, in the cinemas' time zone; 90 days ago if left out",
+              "title": "From"
+            },
+            "description": "First day, in the cinemas' time zone; 90 days ago if left out"
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Last day (inclusive); today if left out",
+              "title": "To"
+            },
+            "description": "Last day (inclusive); today if left out"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 10,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PopularReport"
+                }
+              }
+            },
+            "headers": {
+              "X-Cache": {
+                "description": "`HIT` if the response came from the Redis cache, else `MISS`"
+              }
+            }
+          },
+          "503": {
+            "description": "ClickHouse doesn't answer (`analytics_unavailable`), or setup isn't done (`database_not_ready`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/reports/funnel": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "Views, holds and purchases",
+        "description": "Movie page views, seat holds and purchases, and the share of holds that never became a purchase.",
+        "operationId": "funnel_admin_reports_funnel_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "First day, in the cinemas' time zone; 90 days ago if left out",
+              "title": "From"
+            },
+            "description": "First day, in the cinemas' time zone; 90 days ago if left out"
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Last day (inclusive); today if left out",
+              "title": "To"
+            },
+            "description": "Last day (inclusive); today if left out"
+          },
+          {
+            "name": "movie_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{24}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Movie Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FunnelReport"
+                }
+              }
+            },
+            "headers": {
+              "X-Cache": {
+                "description": "`HIT` if the response came from the Redis cache, else `MISS`"
+              }
+            }
+          },
+          "503": {
+            "description": "ClickHouse doesn't answer (`analytics_unavailable`), or setup isn't done (`database_not_ready`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/reports/ticket-prices": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "Average ticket price and seat types sold",
+        "description": "Average price of a sold ticket and the mix of seat types sold.",
+        "operationId": "ticket_prices_admin_reports_ticket_prices_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "First day, in the cinemas' time zone; 90 days ago if left out",
+              "title": "From"
+            },
+            "description": "First day, in the cinemas' time zone; 90 days ago if left out"
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Last day (inclusive); today if left out",
+              "title": "To"
+            },
+            "description": "Last day (inclusive); today if left out"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TicketPriceReport"
+                }
+              }
+            },
+            "headers": {
+              "X-Cache": {
+                "description": "`HIT` if the response came from the Redis cache, else `MISS`"
+              }
+            }
+          },
+          "503": {
+            "description": "ClickHouse doesn't answer (`analytics_unavailable`), or setup isn't done (`database_not_ready`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/reports/audience": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "Tickets by age group and genre",
+        "description": "Tickets sold by the buyer's age group and the movie's genre.",
+        "operationId": "audience_admin_reports_audience_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "First day, in the cinemas' time zone; 90 days ago if left out",
+              "title": "From"
+            },
+            "description": "First day, in the cinemas' time zone; 90 days ago if left out"
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Last day (inclusive); today if left out",
+              "title": "To"
+            },
+            "description": "Last day (inclusive); today if left out"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AudienceReport"
+                }
+              }
+            },
+            "headers": {
+              "X-Cache": {
+                "description": "`HIT` if the response came from the Redis cache, else `MISS`"
+              }
+            }
+          },
+          "503": {
+            "description": "ClickHouse doesn't answer (`analytics_unavailable`), or setup isn't done (`database_not_ready`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/reports/registrations": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "New accounts over time",
+        "description": "New user registrations by day, week or month.",
+        "operationId": "registrations_admin_reports_registrations_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "First day, in the cinemas' time zone; 90 days ago if left out",
+              "title": "From"
+            },
+            "description": "First day, in the cinemas' time zone; 90 days ago if left out"
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Last day (inclusive); today if left out",
+              "title": "To"
+            },
+            "description": "Last day (inclusive); today if left out"
+          },
+          {
+            "name": "period",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Period",
+              "default": "day"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistrationReport"
+                }
+              }
+            },
+            "headers": {
+              "X-Cache": {
+                "description": "`HIT` if the response came from the Redis cache, else `MISS`"
+              }
+            }
+          },
+          "503": {
+            "description": "ClickHouse doesn't answer (`analytics_unavailable`), or setup isn't done (`database_not_ready`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AccountExportOut": {
+        "properties": {
+          "exported_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Exported At"
+          },
+          "profile": {
+            "$ref": "#/components/schemas/UserOut"
+          },
+          "orders": {
+            "items": {
+              "$ref": "#/components/schemas/OrderOut"
+            },
+            "type": "array",
+            "title": "Orders"
+          },
+          "reviews": {
+            "items": {
+              "$ref": "#/components/schemas/ExportedReview"
+            },
+            "type": "array",
+            "title": "Reviews"
+          },
+          "watchlist": {
+            "items": {
+              "$ref": "#/components/schemas/WatchlistMovie"
+            },
+            "type": "array",
+            "title": "Watchlist"
+          }
+        },
+        "type": "object",
+        "required": [
+          "exported_at",
+          "profile",
+          "orders",
+          "reviews",
+          "watchlist"
+        ],
+        "title": "AccountExportOut",
+        "description": "Everything the system keeps about the user (FR11)."
+      },
+      "AgeRating": {
+        "type": "string",
+        "enum": [
+          "V",
+          "N-7",
+          "N-13",
+          "N-16",
+          "N-18"
+        ],
+        "title": "AgeRating"
+      },
+      "AudienceReport": {
+        "properties": {
+          "date_from": {
+            "type": "string",
+            "format": "date",
+            "title": "Date From"
+          },
+          "date_to": {
+            "type": "string",
+            "format": "date",
+            "title": "Date To",
+            "description": "Inclusive"
+          },
+          "timezone": {
+            "type": "string",
+            "title": "Timezone"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/AudienceRow"
+            },
+            "type": "array",
+            "title": "Rows"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date_from",
+          "date_to",
+          "timezone",
+          "rows"
+        ],
+        "title": "AudienceReport"
+      },
+      "AudienceRow": {
+        "properties": {
+          "age_group": {
+            "type": "string",
+            "title": "Age Group"
+          },
+          "genre": {
+            "type": "string",
+            "title": "Genre"
+          },
+          "tickets": {
+            "type": "integer",
+            "title": "Tickets"
+          }
+        },
+        "type": "object",
+        "required": [
+          "age_group",
+          "genre",
+          "tickets"
+        ],
+        "title": "AudienceRow"
+      },
+      "CastMemberBody": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "character": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Character"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "character"
+        ],
+        "title": "CastMemberBody"
+      },
+      "CheckoutRequest": {
+        "properties": {
+          "screening_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{24}$",
+            "title": "Screening Id"
+          },
+          "seats": {
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Z]{1,2}-[0-9]{1,3}$",
+              "examples": [
+                "A-3"
+              ]
+            },
+            "type": "array",
+            "maxItems": 8,
+            "minItems": 1,
+            "title": "Seats",
+            "description": "Seats you hold, 1 to 8",
+            "examples": [
+              [
+                "A-3",
+                "A-4"
+              ]
+            ]
+          },
+          "promo_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Promo Code",
+            "examples": [
+              "WELCOME10"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "screening_id",
+          "seats"
+        ],
+        "title": "CheckoutRequest",
+        "examples": [
+          {
+            "promo_code": "WELCOME10",
+            "screening_id": "6759a1f04c1e2b3a4d5e6f70",
+            "seats": [
+              "A-3",
+              "A-4"
+            ]
+          }
+        ]
+      },
+      "CinemaIn": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "city": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "City"
+          },
+          "address": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Address"
+          },
+          "opening_hours": {
+            "$ref": "#/components/schemas/OpeningHoursBody"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "city",
+          "address",
+          "opening_hours"
+        ],
+        "title": "CinemaIn",
+        "examples": [
+          {
+            "address": "Gedimino pr. 1",
+            "city": "Vilnius",
+            "name": "Aurora Cinema",
+            "opening_hours": {
+              "close": "23:30",
+              "open": "10:00"
+            }
+          }
+        ]
+      },
+      "CinemaOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "city": {
+            "type": "string",
+            "title": "City"
+          },
+          "address": {
+            "type": "string",
+            "title": "Address"
+          },
+          "opening_hours": {
+            "$ref": "#/components/schemas/OpeningHoursBody"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "city",
+          "address",
+          "opening_hours",
+          "version"
+        ],
+        "title": "CinemaOut"
+      },
+      "CinemaUpdate": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "city": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "City"
+          },
+          "address": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Address"
+          },
+          "opening_hours": {
+            "$ref": "#/components/schemas/OpeningHoursBody"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Version",
+            "description": "The `version` you read. 409 if someone changed it since."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "city",
+          "address",
+          "opening_hours",
+          "version"
+        ],
+        "title": "CinemaUpdate",
+        "examples": [
+          {
+            "address": "Gedimino pr. 1",
+            "city": "Vilnius",
+            "name": "Aurora Cinema",
+            "opening_hours": {
+              "close": "23:30",
+              "open": "10:00"
+            },
+            "version": 1
+          }
+        ]
+      },
+      "ErrorBody": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code",
+            "description": "Stable and machine-readable; check this, not the message",
+            "examples": [
+              "seats_taken"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "examples": [
+              "Some seats are already sold"
+            ]
+          },
+          "details": {
+            "title": "Details",
+            "examples": [
+              {
+                "seats": [
+                  "A-3"
+                ]
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "ErrorBody"
+      },
+      "ErrorResponse": {
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ErrorBody"
+          }
+        },
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "title": "ErrorResponse",
+        "description": "The shape of every error response."
+      },
+      "ExportedReview": {
+        "properties": {
+          "movie_id": {
+            "type": "string",
+            "title": "Movie Id"
+          },
+          "movie_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Movie Title"
+          },
+          "rating": {
+            "type": "integer",
+            "title": "Rating"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "movie_id",
+          "movie_title",
+          "rating",
+          "text",
+          "created_at"
+        ],
+        "title": "ExportedReview"
+      },
+      "Format": {
+        "type": "string",
+        "enum": [
+          "2D",
+          "3D",
+          "IMAX"
+        ],
+        "title": "Format"
+      },
+      "FunnelReport": {
+        "properties": {
+          "date_from": {
+            "type": "string",
+            "format": "date",
+            "title": "Date From"
+          },
+          "date_to": {
+            "type": "string",
+            "format": "date",
+            "title": "Date To",
+            "description": "Inclusive"
+          },
+          "timezone": {
+            "type": "string",
+            "title": "Timezone"
+          },
+          "movie_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Movie Id"
+          },
+          "movie_views": {
+            "type": "integer",
+            "title": "Movie Views"
+          },
+          "holds": {
+            "type": "integer",
+            "title": "Holds",
+            "description": "Users who held seats of a screening (one per user and screening)"
+          },
+          "purchases": {
+            "type": "integer",
+            "title": "Purchases",
+            "description": "Of those, how many bought tickets for that screening"
+          },
+          "holds_without_purchase": {
+            "type": "integer",
+            "title": "Holds Without Purchase"
+          },
+          "abandoned_percent": {
+            "type": "number",
+            "title": "Abandoned Percent",
+            "description": "Share of holds that never became a purchase"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date_from",
+          "date_to",
+          "timezone",
+          "movie_id",
+          "movie_views",
+          "holds",
+          "purchases",
+          "holds_without_purchase",
+          "abandoned_percent"
+        ],
+        "title": "FunnelReport"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "HallIn": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "formats": {
+            "items": {
+              "$ref": "#/components/schemas/Format"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Formats",
+            "examples": [
+              [
+                "2D",
+                "3D"
+              ]
+            ]
+          },
+          "layout": {
+            "items": {
+              "$ref": "#/components/schemas/RowBody"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Layout",
+            "description": "Rows of seats. Seat ids (`row-number`, for example `E-7`) must be unique."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "formats",
+          "layout"
+        ],
+        "title": "HallIn",
+        "examples": [
+          {
+            "formats": [
+              "2D",
+              "3D"
+            ],
+            "layout": [
+              {
+                "row": "A",
+                "seats": [
+                  {
+                    "number": 1,
+                    "type": "wheelchair"
+                  },
+                  {
+                    "number": 2
+                  },
+                  {
+                    "number": 3
+                  }
+                ]
+              },
+              {
+                "row": "B",
+                "seats": [
+                  {
+                    "number": 1
+                  },
+                  {
+                    "number": 2
+                  },
+                  {
+                    "number": 3
+                  }
+                ]
+              },
+              {
+                "row": "C",
+                "seats": [
+                  {
+                    "number": 1,
+                    "type": "vip"
+                  },
+                  {
+                    "number": 2,
+                    "type": "vip"
+                  }
+                ]
+              }
+            ],
+            "name": "Hall 4"
+          }
+        ]
+      },
+      "HallOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "cinema_id": {
+            "type": "string",
+            "title": "Cinema Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "formats": {
+            "items": {
+              "$ref": "#/components/schemas/Format"
+            },
+            "type": "array",
+            "title": "Formats"
+          },
+          "layout": {
+            "items": {
+              "$ref": "#/components/schemas/RowBody"
+            },
+            "type": "array",
+            "title": "Layout"
+          },
+          "seat_count": {
+            "type": "integer",
+            "title": "Seat Count"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "cinema_id",
+          "name",
+          "formats",
+          "layout",
+          "seat_count",
+          "version"
+        ],
+        "title": "HallOut"
+      },
+      "HallUpdate": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "formats": {
+            "items": {
+              "$ref": "#/components/schemas/Format"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Formats",
+            "examples": [
+              [
+                "2D",
+                "3D"
+              ]
+            ]
+          },
+          "layout": {
+            "items": {
+              "$ref": "#/components/schemas/RowBody"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Layout",
+            "description": "Rows of seats. Seat ids (`row-number`, for example `E-7`) must be unique."
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Version",
+            "description": "The `version` you read. 409 if someone changed it since."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "formats",
+          "layout",
+          "version"
+        ],
+        "title": "HallUpdate",
+        "examples": [
+          {
+            "formats": [
+              "2D",
+              "3D"
+            ],
+            "layout": [
+              {
+                "row": "A",
+                "seats": [
+                  {
+                    "number": 1,
+                    "type": "wheelchair"
+                  },
+                  {
+                    "number": 2
+                  },
+                  {
+                    "number": 3
+                  }
+                ]
+              },
+              {
+                "row": "B",
+                "seats": [
+                  {
+                    "number": 1
+                  },
+                  {
+                    "number": 2
+                  },
+                  {
+                    "number": 3
+                  }
+                ]
+              },
+              {
+                "row": "C",
+                "seats": [
+                  {
+                    "number": 1,
+                    "type": "vip"
+                  },
+                  {
+                    "number": 2,
+                    "type": "vip"
+                  }
+                ]
+              }
+            ],
+            "name": "Hall 4",
+            "version": 1
+          }
+        ]
+      },
+      "HoldOut": {
+        "properties": {
+          "seat": {
+            "type": "string",
+            "title": "Seat"
+          },
+          "expires_in": {
+            "type": "integer",
+            "title": "Expires In",
+            "description": "Seconds until the hold expires and the seat is free again"
+          }
+        },
+        "type": "object",
+        "required": [
+          "seat",
+          "expires_in"
+        ],
+        "title": "HoldOut"
+      },
+      "HoldRequest": {
+        "properties": {
+          "seat": {
+            "type": "string",
+            "pattern": "^[A-Z]{1,2}-[0-9]{1,3}$",
+            "title": "Seat",
+            "examples": [
+              "A-3"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "seat"
+        ],
+        "title": "HoldRequest",
+        "examples": [
+          {
+            "seat": "A-3"
+          }
+        ]
+      },
+      "LoginRequest": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "title": "Email"
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Password"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "email",
+          "password"
+        ],
+        "title": "LoginRequest",
+        "examples": [
+          {
+            "email": "customer@example.com",
+            "password": "demo12345"
+          }
+        ]
+      },
+      "LoginResponse": {
+        "properties": {
+          "access_token": {
+            "type": "string",
+            "title": "Access Token"
+          },
+          "token_type": {
+            "type": "string",
+            "title": "Token Type",
+            "default": "bearer"
+          },
+          "expires_in": {
+            "type": "integer",
+            "title": "Expires In",
+            "description": "Seconds until the session expires if unused"
+          },
+          "user": {
+            "$ref": "#/components/schemas/UserOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "access_token",
+          "expires_in",
+          "user"
+        ],
+        "title": "LoginResponse"
+      },
+      "MovieIn": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Title"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 5000,
+            "minLength": 1,
+            "title": "Description"
+          },
+          "genres": {
+            "items": {
+              "type": "string",
+              "maxLength": 50,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Genres",
+            "examples": [
+              [
+                "drama",
+                "sci-fi"
+              ]
+            ]
+          },
+          "duration_min": {
+            "type": "integer",
+            "maximum": 600.0,
+            "minimum": 1.0,
+            "title": "Duration Min",
+            "examples": [
+              120
+            ]
+          },
+          "age_rating": {
+            "$ref": "#/components/schemas/AgeRating"
+          },
+          "release_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Release Date"
+          },
+          "languages": {
+            "items": {
+              "type": "string",
+              "maxLength": 50,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Languages",
+            "description": "Audio languages, for example `en`"
+          },
+          "poster_url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000,
+                "pattern": "^https?://"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Poster Url"
+          },
+          "cast": {
+            "items": {
+              "$ref": "#/components/schemas/CastMemberBody"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Cast",
+            "default": []
+          },
+          "directors": {
+            "items": {
+              "type": "string",
+              "maxLength": 200,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Directors",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "title",
+          "description",
+          "genres",
+          "duration_min",
+          "age_rating",
+          "release_date",
+          "languages"
+        ],
+        "title": "MovieIn",
+        "examples": [
+          {
+            "age_rating": "N-7",
+            "cast": [
+              {
+                "character": "Ieva",
+                "name": "Ona Petraitė"
+              }
+            ],
+            "description": "Two sisters sail a borrowed boat to the sea.",
+            "directors": [
+              "Gabija Jankauskas"
+            ],
+            "duration_min": 112,
+            "genres": [
+              "drama",
+              "family"
+            ],
+            "languages": [
+              "lt",
+              "en"
+            ],
+            "release_date": "2026-11-20",
+            "title": "Northern River"
+          }
+        ]
+      },
+      "MovieOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "genres": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Genres"
+          },
+          "duration_min": {
+            "type": "integer",
+            "title": "Duration Min"
+          },
+          "age_rating": {
+            "$ref": "#/components/schemas/AgeRating"
+          },
+          "release_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Release Date"
+          },
+          "languages": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Languages"
+          },
+          "poster_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Poster Url"
+          },
+          "cast": {
+            "items": {
+              "$ref": "#/components/schemas/CastMemberBody"
+            },
+            "type": "array",
+            "title": "Cast"
+          },
+          "directors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Directors"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "description",
+          "genres",
+          "duration_min",
+          "age_rating",
+          "release_date",
+          "languages",
+          "poster_url",
+          "cast",
+          "directors",
+          "version"
+        ],
+        "title": "MovieOut"
+      },
+      "MoviePageResponse": {
+        "properties": {
+          "movie": {
+            "$ref": "#/components/schemas/MovieOut"
+          },
+          "screenings": {
+            "items": {
+              "$ref": "#/components/schemas/ScheduleItem"
+            },
+            "type": "array",
+            "title": "Screenings",
+            "description": "Upcoming screenings in the next 14 days"
+          }
+        },
+        "type": "object",
+        "required": [
+          "movie",
+          "screenings"
+        ],
+        "title": "MoviePageResponse"
+      },
+      "MovieUpdate": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Title"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 5000,
+            "minLength": 1,
+            "title": "Description"
+          },
+          "genres": {
+            "items": {
+              "type": "string",
+              "maxLength": 50,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Genres",
+            "examples": [
+              [
+                "drama",
+                "sci-fi"
+              ]
+            ]
+          },
+          "duration_min": {
+            "type": "integer",
+            "maximum": 600.0,
+            "minimum": 1.0,
+            "title": "Duration Min",
+            "examples": [
+              120
+            ]
+          },
+          "age_rating": {
+            "$ref": "#/components/schemas/AgeRating"
+          },
+          "release_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Release Date"
+          },
+          "languages": {
+            "items": {
+              "type": "string",
+              "maxLength": 50,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Languages",
+            "description": "Audio languages, for example `en`"
+          },
+          "poster_url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000,
+                "pattern": "^https?://"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Poster Url"
+          },
+          "cast": {
+            "items": {
+              "$ref": "#/components/schemas/CastMemberBody"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Cast",
+            "default": []
+          },
+          "directors": {
+            "items": {
+              "type": "string",
+              "maxLength": 200,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Directors",
+            "default": []
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Version",
+            "description": "The `version` you read. 409 if someone changed it since."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "title",
+          "description",
+          "genres",
+          "duration_min",
+          "age_rating",
+          "release_date",
+          "languages",
+          "version"
+        ],
+        "title": "MovieUpdate",
+        "examples": [
+          {
+            "age_rating": "N-7",
+            "cast": [
+              {
+                "character": "Ieva",
+                "name": "Ona Petraitė"
+              }
+            ],
+            "description": "Two sisters sail a borrowed boat to the sea.",
+            "directors": [
+              "Gabija Jankauskas"
+            ],
+            "duration_min": 112,
+            "genres": [
+              "drama",
+              "family"
+            ],
+            "languages": [
+              "lt",
+              "en"
+            ],
+            "release_date": "2026-11-20",
+            "title": "Northern River",
+            "version": 1
+          }
+        ]
+      },
+      "OccupancyBy": {
+        "type": "string",
+        "enum": [
+          "screening",
+          "hall",
+          "weekday",
+          "hour"
+        ],
+        "title": "OccupancyBy"
+      },
+      "OccupancyReport": {
+        "properties": {
+          "date_from": {
+            "type": "string",
+            "format": "date",
+            "title": "Date From"
+          },
+          "date_to": {
+            "type": "string",
+            "format": "date",
+            "title": "Date To",
+            "description": "Inclusive"
+          },
+          "timezone": {
+            "type": "string",
+            "title": "Timezone"
+          },
+          "by": {
+            "$ref": "#/components/schemas/OccupancyBy"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/OccupancyRow"
+            },
+            "type": "array",
+            "title": "Rows"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date_from",
+          "date_to",
+          "timezone",
+          "by",
+          "rows"
+        ],
+        "title": "OccupancyReport"
+      },
+      "OccupancyRow": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "screenings": {
+            "type": "integer",
+            "title": "Screenings"
+          },
+          "seats": {
+            "type": "integer",
+            "title": "Seats"
+          },
+          "sold": {
+            "type": "integer",
+            "title": "Sold"
+          },
+          "occupancy_percent": {
+            "type": "number",
+            "title": "Occupancy Percent"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "label",
+          "screenings",
+          "seats",
+          "sold",
+          "occupancy_percent"
+        ],
+        "title": "OccupancyRow"
+      },
+      "OpeningHoursBody": {
+        "properties": {
+          "open": {
+            "type": "string",
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+            "title": "Open",
+            "examples": [
+              "10:00"
+            ]
+          },
+          "close": {
+            "type": "string",
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+            "title": "Close",
+            "examples": [
+              "23:30"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "open",
+          "close"
+        ],
+        "title": "OpeningHoursBody"
+      },
+      "OrderOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "screening_id": {
+            "type": "string",
+            "title": "Screening Id"
+          },
+          "screening_starts_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Screening Starts At"
+          },
+          "status": {
+            "$ref": "#/components/schemas/OrderStatus"
+          },
+          "tickets": {
+            "items": {
+              "$ref": "#/components/schemas/TicketOut"
+            },
+            "type": "array",
+            "title": "Tickets"
+          },
+          "promo_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Promo Code"
+          },
+          "discount_percent": {
+            "type": "integer",
+            "title": "Discount Percent"
+          },
+          "total": {
+            "type": "string",
+            "title": "Total"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "refunded_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Refunded At"
+          },
+          "refundable_until": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Refundable Until"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "screening_id",
+          "screening_starts_at",
+          "status",
+          "tickets",
+          "promo_code",
+          "discount_percent",
+          "total",
+          "created_at",
+          "refunded_at",
+          "refundable_until"
+        ],
+        "title": "OrderOut"
+      },
+      "OrderStatus": {
+        "type": "string",
+        "enum": [
+          "paid",
+          "refunded"
+        ],
+        "title": "OrderStatus"
+      },
+      "Period": {
+        "type": "string",
+        "enum": [
+          "day",
+          "week",
+          "month"
+        ],
+        "title": "Period"
+      },
+      "PopularGenre": {
+        "properties": {
+          "genre": {
+            "type": "string",
+            "title": "Genre"
+          },
+          "tickets": {
+            "type": "integer",
+            "title": "Tickets"
+          }
+        },
+        "type": "object",
+        "required": [
+          "genre",
+          "tickets"
+        ],
+        "title": "PopularGenre"
+      },
+      "PopularMovie": {
+        "properties": {
+          "movie_id": {
+            "type": "string",
+            "title": "Movie Id"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "tickets": {
+            "type": "integer",
+            "title": "Tickets"
+          },
+          "revenue": {
+            "type": "string",
+            "title": "Revenue"
+          }
+        },
+        "type": "object",
+        "required": [
+          "movie_id",
+          "title",
+          "tickets",
+          "revenue"
+        ],
+        "title": "PopularMovie"
+      },
+      "PopularReport": {
+        "properties": {
+          "date_from": {
+            "type": "string",
+            "format": "date",
+            "title": "Date From"
+          },
+          "date_to": {
+            "type": "string",
+            "format": "date",
+            "title": "Date To",
+            "description": "Inclusive"
+          },
+          "timezone": {
+            "type": "string",
+            "title": "Timezone"
+          },
+          "movies": {
+            "items": {
+              "$ref": "#/components/schemas/PopularMovie"
+            },
+            "type": "array",
+            "title": "Movies"
+          },
+          "genres": {
+            "items": {
+              "$ref": "#/components/schemas/PopularGenre"
+            },
+            "type": "array",
+            "title": "Genres"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date_from",
+          "date_to",
+          "timezone",
+          "movies",
+          "genres"
+        ],
+        "title": "PopularReport"
+      },
+      "PricesBody-Input": {
+        "properties": {
+          "standard": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Standard",
+            "examples": [
+              "9.50"
+            ]
+          },
+          "vip": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Vip",
+            "examples": [
+              "9.50"
+            ]
+          },
+          "wheelchair": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Wheelchair",
+            "examples": [
+              "9.50"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "standard",
+          "vip",
+          "wheelchair"
+        ],
+        "title": "PricesBody",
+        "description": "Ticket price for each seat type."
+      },
+      "PricesBody-Output": {
+        "properties": {
+          "standard": {
+            "type": "string",
+            "title": "Standard",
+            "examples": [
+              "9.50"
+            ]
+          },
+          "vip": {
+            "type": "string",
+            "title": "Vip",
+            "examples": [
+              "9.50"
+            ]
+          },
+          "wheelchair": {
+            "type": "string",
+            "title": "Wheelchair",
+            "examples": [
+              "9.50"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "standard",
+          "vip",
+          "wheelchair"
+        ],
+        "title": "PricesBody",
+        "description": "Ticket price for each seat type."
+      },
+      "PromoCodeIn": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code",
+            "examples": [
+              "WINTER10"
+            ]
+          },
+          "discount_percent": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Discount Percent",
+            "examples": [
+              10
+            ]
+          },
+          "valid_from": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Valid From",
+            "examples": [
+              "2026-12-01T00:00:00+02:00"
+            ]
+          },
+          "valid_to": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Valid To",
+            "examples": [
+              "2027-01-01T00:00:00+02:00"
+            ]
+          },
+          "usage_limit": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "minimum": 1.0,
+            "title": "Usage Limit",
+            "examples": [
+              100
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code",
+          "discount_percent",
+          "valid_from",
+          "valid_to",
+          "usage_limit"
+        ],
+        "title": "PromoCodeIn",
+        "examples": [
+          {
+            "code": "SPRING15",
+            "discount_percent": 15,
+            "usage_limit": 500,
+            "valid_from": "2027-03-01T00:00:00+02:00",
+            "valid_to": "2027-05-31T23:59:59+03:00"
+          }
+        ]
+      },
+      "PromoCodeOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "discount_percent": {
+            "type": "integer",
+            "title": "Discount Percent"
+          },
+          "valid_from": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Valid From"
+          },
+          "valid_to": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Valid To"
+          },
+          "usage_limit": {
+            "type": "integer",
+            "title": "Usage Limit"
+          },
+          "used": {
+            "type": "integer",
+            "title": "Used"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "code",
+          "discount_percent",
+          "valid_from",
+          "valid_to",
+          "usage_limit",
+          "used"
+        ],
+        "title": "PromoCodeOut"
+      },
+      "RatingOut": {
+        "properties": {
+          "movie_id": {
+            "type": "string",
+            "title": "Movie Id"
+          },
+          "average": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Average",
+            "description": "Average of all reviews, 1 to 10; null without reviews"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "movie_id",
+          "average",
+          "count"
+        ],
+        "title": "RatingOut"
+      },
+      "RegisterRequest": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "surname": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Surname"
+          },
+          "birth_year": {
+            "type": "integer",
+            "minimum": 1900.0,
+            "title": "Birth Year",
+            "examples": [
+              1999
+            ]
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "title": "Email"
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 8,
+            "title": "Password"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "surname",
+          "birth_year",
+          "email",
+          "password"
+        ],
+        "title": "RegisterRequest",
+        "examples": [
+          {
+            "birth_year": 1999,
+            "email": "ona@example.com",
+            "name": "Ona",
+            "password": "correct-horse-9",
+            "surname": "Petraitė"
+          }
+        ]
+      },
+      "RegistrationReport": {
+        "properties": {
+          "date_from": {
+            "type": "string",
+            "format": "date",
+            "title": "Date From"
+          },
+          "date_to": {
+            "type": "string",
+            "format": "date",
+            "title": "Date To",
+            "description": "Inclusive"
+          },
+          "timezone": {
+            "type": "string",
+            "title": "Timezone"
+          },
+          "period": {
+            "$ref": "#/components/schemas/Period"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/RegistrationRow"
+            },
+            "type": "array",
+            "title": "Rows"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date_from",
+          "date_to",
+          "timezone",
+          "period",
+          "rows"
+        ],
+        "title": "RegistrationReport"
+      },
+      "RegistrationRow": {
+        "properties": {
+          "period": {
+            "type": "string",
+            "format": "date",
+            "title": "Period"
+          },
+          "registrations": {
+            "type": "integer",
+            "title": "Registrations"
+          }
+        },
+        "type": "object",
+        "required": [
+          "period",
+          "registrations"
+        ],
+        "title": "RegistrationRow"
+      },
+      "ReviewIn": {
+        "properties": {
+          "rating": {
+            "type": "integer",
+            "maximum": 10.0,
+            "minimum": 1.0,
+            "title": "Rating",
+            "examples": [
+              8
+            ]
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Text",
+            "default": "",
+            "examples": [
+              "Loved the sound design."
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "rating"
+        ],
+        "title": "ReviewIn",
+        "examples": [
+          {
+            "rating": 8,
+            "text": "Loved the sound design."
+          }
+        ]
+      },
+      "ReviewOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "movie_id": {
+            "type": "string",
+            "title": "Movie Id"
+          },
+          "author": {
+            "type": "string",
+            "title": "Author",
+            "description": "First name and surname initial"
+          },
+          "rating": {
+            "type": "integer",
+            "title": "Rating"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "movie_id",
+          "author",
+          "rating",
+          "text",
+          "created_at"
+        ],
+        "title": "ReviewOut"
+      },
+      "Role": {
+        "type": "string",
+        "enum": [
+          "customer",
+          "staff",
+          "admin"
+        ],
+        "title": "Role"
+      },
+      "RowBody": {
+        "properties": {
+          "row": {
+            "type": "string",
+            "pattern": "^[A-Z]{1,2}$",
+            "title": "Row",
+            "examples": [
+              "A"
+            ]
+          },
+          "seats": {
+            "items": {
+              "$ref": "#/components/schemas/SeatBody"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Seats"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "row",
+          "seats"
+        ],
+        "title": "RowBody"
+      },
+      "SalesGroup": {
+        "type": "string",
+        "enum": [
+          "none",
+          "cinema",
+          "movie"
+        ],
+        "title": "SalesGroup"
+      },
+      "SalesReport": {
+        "properties": {
+          "date_from": {
+            "type": "string",
+            "format": "date",
+            "title": "Date From"
+          },
+          "date_to": {
+            "type": "string",
+            "format": "date",
+            "title": "Date To",
+            "description": "Inclusive"
+          },
+          "timezone": {
+            "type": "string",
+            "title": "Timezone"
+          },
+          "period": {
+            "$ref": "#/components/schemas/Period"
+          },
+          "group_by": {
+            "$ref": "#/components/schemas/SalesGroup"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/SalesRow"
+            },
+            "type": "array",
+            "title": "Rows"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date_from",
+          "date_to",
+          "timezone",
+          "period",
+          "group_by",
+          "rows"
+        ],
+        "title": "SalesReport"
+      },
+      "SalesRow": {
+        "properties": {
+          "period": {
+            "type": "string",
+            "format": "date",
+            "title": "Period"
+          },
+          "key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key",
+            "description": "Cinema or movie id when grouped, else null"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "tickets": {
+            "type": "integer",
+            "title": "Tickets",
+            "description": "Sold minus refunded"
+          },
+          "revenue": {
+            "type": "string",
+            "title": "Revenue",
+            "description": "Paid minus refunded"
+          }
+        },
+        "type": "object",
+        "required": [
+          "period",
+          "key",
+          "name",
+          "tickets",
+          "revenue"
+        ],
+        "title": "SalesRow"
+      },
+      "ScanOut": {
+        "properties": {
+          "order_id": {
+            "type": "string",
+            "title": "Order Id"
+          },
+          "screening_id": {
+            "type": "string",
+            "title": "Screening Id"
+          },
+          "seat": {
+            "type": "string",
+            "title": "Seat"
+          },
+          "seat_type": {
+            "$ref": "#/components/schemas/SeatType"
+          },
+          "scanned_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Scanned At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "order_id",
+          "screening_id",
+          "seat",
+          "seat_type",
+          "scanned_at"
+        ],
+        "title": "ScanOut"
+      },
+      "ScanRequest": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{8,64}$",
+            "title": "Code",
+            "description": "The content of the ticket's QR code"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "title": "ScanRequest",
+        "examples": [
+          {
+            "code": "SY9teUO_MvV4-iHy0DfoJg"
+          }
+        ]
+      },
+      "ScheduleCinema": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "city": {
+            "type": "string",
+            "title": "City"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "city"
+        ],
+        "title": "ScheduleCinema"
+      },
+      "ScheduleHall": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "ScheduleHall"
+      },
+      "ScheduleItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "starts_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Starts At"
+          },
+          "ends_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Ends At"
+          },
+          "format": {
+            "$ref": "#/components/schemas/Format"
+          },
+          "language": {
+            "type": "string",
+            "title": "Language"
+          },
+          "subtitles": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtitles"
+          },
+          "prices": {
+            "$ref": "#/components/schemas/PricesBody-Output"
+          },
+          "movie": {
+            "$ref": "#/components/schemas/ScheduleMovie"
+          },
+          "cinema": {
+            "$ref": "#/components/schemas/ScheduleCinema"
+          },
+          "hall": {
+            "$ref": "#/components/schemas/ScheduleHall"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "starts_at",
+          "ends_at",
+          "format",
+          "language",
+          "subtitles",
+          "prices",
+          "movie",
+          "cinema",
+          "hall"
+        ],
+        "title": "ScheduleItem"
+      },
+      "ScheduleMovie": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "duration_min": {
+            "type": "integer",
+            "title": "Duration Min"
+          },
+          "age_rating": {
+            "$ref": "#/components/schemas/AgeRating"
+          },
+          "genres": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Genres"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "duration_min",
+          "age_rating",
+          "genres"
+        ],
+        "title": "ScheduleMovie"
+      },
+      "ScheduleResponse": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "timezone": {
+            "type": "string",
+            "title": "Timezone"
+          },
+          "screenings": {
+            "items": {
+              "$ref": "#/components/schemas/ScheduleItem"
+            },
+            "type": "array",
+            "title": "Screenings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date",
+          "timezone",
+          "screenings"
+        ],
+        "title": "ScheduleResponse"
+      },
+      "ScreeningCreate": {
+        "properties": {
+          "movie_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{24}$",
+            "title": "Movie Id"
+          },
+          "hall_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{24}$",
+            "title": "Hall Id"
+          },
+          "starts_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Starts At",
+            "description": "With a time zone. Must be in the future and on the 15-minute grid.",
+            "examples": [
+              "2027-01-15T19:30:00+02:00"
+            ]
+          },
+          "format": {
+            "$ref": "#/components/schemas/Format"
+          },
+          "language": {
+            "type": "string",
+            "maxLength": 50,
+            "minLength": 1,
+            "title": "Language",
+            "description": "One of the movie's languages",
+            "examples": [
+              "en"
+            ]
+          },
+          "subtitles": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 50,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtitles",
+            "examples": [
+              "lt"
+            ]
+          },
+          "prices": {
+            "$ref": "#/components/schemas/PricesBody-Input"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "movie_id",
+          "hall_id",
+          "starts_at",
+          "format",
+          "language",
+          "prices"
+        ],
+        "title": "ScreeningCreate",
+        "examples": [
+          {
+            "format": "2D",
+            "hall_id": "6759a1f04c1e2b3a4d5e6f72",
+            "language": "en",
+            "movie_id": "6759a1f04c1e2b3a4d5e6f71",
+            "prices": {
+              "standard": "8.50",
+              "vip": "12.00",
+              "wheelchair": "6.50"
+            },
+            "starts_at": "2027-01-15T19:30:00+02:00",
+            "subtitles": "lt"
+          }
+        ]
+      },
+      "ScreeningOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "movie_id": {
+            "type": "string",
+            "title": "Movie Id"
+          },
+          "hall_id": {
+            "type": "string",
+            "title": "Hall Id"
+          },
+          "cinema_id": {
+            "type": "string",
+            "title": "Cinema Id"
+          },
+          "starts_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Starts At"
+          },
+          "ends_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Ends At",
+            "description": "When the film ends. The hall is then cleaned for 15 minutes."
+          },
+          "format": {
+            "$ref": "#/components/schemas/Format"
+          },
+          "language": {
+            "type": "string",
+            "title": "Language"
+          },
+          "subtitles": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtitles"
+          },
+          "prices": {
+            "$ref": "#/components/schemas/PricesBody-Output"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ScreeningStatus"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "movie_id",
+          "hall_id",
+          "cinema_id",
+          "starts_at",
+          "ends_at",
+          "format",
+          "language",
+          "subtitles",
+          "prices",
+          "status",
+          "version"
+        ],
+        "title": "ScreeningOut"
+      },
+      "ScreeningStatus": {
+        "type": "string",
+        "enum": [
+          "scheduled",
+          "cancelled"
+        ],
+        "title": "ScreeningStatus"
+      },
+      "SeatBody": {
+        "properties": {
+          "number": {
+            "type": "integer",
+            "maximum": 999.0,
+            "minimum": 1.0,
+            "title": "Number"
+          },
+          "type": {
+            "$ref": "#/components/schemas/SeatType",
+            "default": "standard"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "number"
+        ],
+        "title": "SeatBody"
+      },
+      "SeatMapOut": {
+        "properties": {
+          "screening_id": {
+            "type": "string",
+            "title": "Screening Id"
+          },
+          "hall_id": {
+            "type": "string",
+            "title": "Hall Id"
+          },
+          "hall_name": {
+            "type": "string",
+            "title": "Hall Name"
+          },
+          "starts_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Starts At"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/SeatRowOut"
+            },
+            "type": "array",
+            "title": "Rows"
+          },
+          "your_holds": {
+            "items": {
+              "$ref": "#/components/schemas/HoldOut"
+            },
+            "type": "array",
+            "title": "Your Holds"
+          }
+        },
+        "type": "object",
+        "required": [
+          "screening_id",
+          "hall_id",
+          "hall_name",
+          "starts_at",
+          "rows",
+          "your_holds"
+        ],
+        "title": "SeatMapOut"
+      },
+      "SeatOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "number": {
+            "type": "integer",
+            "title": "Number"
+          },
+          "type": {
+            "$ref": "#/components/schemas/SeatType"
+          },
+          "price": {
+            "type": "string",
+            "title": "Price"
+          },
+          "state": {
+            "$ref": "#/components/schemas/SeatState",
+            "description": "`yours` means you hold it; `held` means someone else does"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "number",
+          "type",
+          "price",
+          "state"
+        ],
+        "title": "SeatOut"
+      },
+      "SeatRowOut": {
+        "properties": {
+          "row": {
+            "type": "string",
+            "title": "Row"
+          },
+          "seats": {
+            "items": {
+              "$ref": "#/components/schemas/SeatOut"
+            },
+            "type": "array",
+            "title": "Seats"
+          }
+        },
+        "type": "object",
+        "required": [
+          "row",
+          "seats"
+        ],
+        "title": "SeatRowOut"
+      },
+      "SeatState": {
+        "type": "string",
+        "enum": [
+          "free",
+          "held",
+          "yours",
+          "sold"
+        ],
+        "title": "SeatState"
+      },
+      "SeatType": {
+        "type": "string",
+        "enum": [
+          "standard",
+          "vip",
+          "wheelchair"
+        ],
+        "title": "SeatType"
+      },
+      "SeatTypeShare": {
+        "properties": {
+          "seat_type": {
+            "type": "string",
+            "title": "Seat Type"
+          },
+          "tickets": {
+            "type": "integer",
+            "title": "Tickets"
+          },
+          "percent": {
+            "type": "number",
+            "title": "Percent"
+          }
+        },
+        "type": "object",
+        "required": [
+          "seat_type",
+          "tickets",
+          "percent"
+        ],
+        "title": "SeatTypeShare"
+      },
+      "SetRoleRequest": {
+        "properties": {
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "role"
+        ],
+        "title": "SetRoleRequest",
+        "examples": [
+          {
+            "role": "staff"
+          }
+        ]
+      },
+      "TicketOut": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code",
+            "description": "The content of the ticket's QR code"
+          },
+          "seat": {
+            "type": "string",
+            "title": "Seat"
+          },
+          "seat_type": {
+            "$ref": "#/components/schemas/SeatType"
+          },
+          "price": {
+            "type": "string",
+            "title": "Price"
+          },
+          "scanned_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scanned At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "seat",
+          "seat_type",
+          "price",
+          "scanned_at"
+        ],
+        "title": "TicketOut"
+      },
+      "TicketPriceReport": {
+        "properties": {
+          "date_from": {
+            "type": "string",
+            "format": "date",
+            "title": "Date From"
+          },
+          "date_to": {
+            "type": "string",
+            "format": "date",
+            "title": "Date To",
+            "description": "Inclusive"
+          },
+          "timezone": {
+            "type": "string",
+            "title": "Timezone"
+          },
+          "tickets": {
+            "type": "integer",
+            "title": "Tickets"
+          },
+          "average_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Average Price"
+          },
+          "seat_types": {
+            "items": {
+              "$ref": "#/components/schemas/SeatTypeShare"
+            },
+            "type": "array",
+            "title": "Seat Types"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date_from",
+          "date_to",
+          "timezone",
+          "tickets",
+          "average_price",
+          "seat_types"
+        ],
+        "title": "TicketPriceReport"
+      },
+      "UserOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "surname": {
+            "type": "string",
+            "title": "Surname"
+          },
+          "birth_year": {
+            "type": "integer",
+            "title": "Birth Year"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "surname",
+          "birth_year",
+          "email",
+          "role",
+          "created_at"
+        ],
+        "title": "UserOut"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      },
+      "WatchlistMovie": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title"
+        ],
+        "title": "WatchlistMovie"
+      }
+    },
+    "securitySchemes": {
+      "HTTPBearer": {
+        "type": "http",
+        "description": "Session token from POST /auth/login",
+        "scheme": "bearer"
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "auth",
+      "description": "Accounts and sessions. A session token lasts 7 days, or until you log out (FR1)."
+    },
+    {
+      "name": "schedule",
+      "description": "What's on: the day's schedule and movie pages, cached in Redis (FR3, FR4)."
+    },
+    {
+      "name": "seats",
+      "description": "Seat map and 10-minute seat holds in Redis (FR5)."
+    },
+    {
+      "name": "orders",
+      "description": "Checkout with promo codes, tickets with QR codes and refunds (FR6, FR7)."
+    },
+    {
+      "name": "reviews",
+      "description": "Ratings and reviews by people whose ticket was scanned (FR9)."
+    },
+    {
+      "name": "account",
+      "description": "Your watchlist and a download of your data (FR10, FR11)."
+    },
+    {
+      "name": "users",
+      "description": "Your profile, and roles for admins."
+    },
+    {
+      "name": "cinemas",
+      "description": "Cinemas and halls with their seat layouts (FR2)."
+    },
+    {
+      "name": "movies",
+      "description": "The movie catalogue (FR2)."
+    },
+    {
+      "name": "staff",
+      "description": "Ticket scanning at the entrance, for staff and admins (FR8)."
+    },
+    {
+      "name": "reports",
+      "description": "Analytics from ClickHouse, for admins. Cached for 60 seconds (FR12)."
+    },
+    {
+      "name": "admin",
+      "description": "Everything only admins can do, also listed under its own topic."
+    },
+    {
+      "name": "health",
+      "description": "Whether the databases answer. Works before setup has finished."
+    }
+  ]
+}

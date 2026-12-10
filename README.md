@@ -4,6 +4,9 @@ A cinema chain booking system for the NoSQL course.
 
 - Scope and requirements: [docs/requirements.md](docs/requirements.md)
 - Development plan and steps: [docs/plan.md](docs/plan.md)
+- Architecture and data model diagrams: [docs/architecture.md](docs/architecture.md)
+- Presentation and demo script: [docs/demo.md](docs/demo.md)
+- API reference: http://localhost:8000/docs when running, or [docs/openapi.json](docs/openapi.json)
 
 | Part | Stack |
 |---|---|
@@ -40,7 +43,20 @@ docker compose exec backend python -m scripts.seed --reset
 
 Deletes all data and fills the databases with 3 cinemas, 8 halls, 30 movies, screenings from 90 days ago to 14 days ahead, about 300 customers, about 70 000 orders, reviews and the matching analytics events (takes about 15 seconds). Without `--reset` it refuses to run on a database that has data. Demo accounts, password `demo12345`: `customer@example.com` (one past visit and one upcoming order) and `staff@example.com`. Promo codes: `WELCOME10`, `WINTER20`.
 
-Analytics reports are under `/admin/reports` in the API docs.
+### Using the app
+
+Open http://localhost:5173 and log in with a demo account.
+
+| Who | Pages |
+|---|---|
+| Anyone | Schedule by day and cinema, movie pages with ratings and reviews, seat maps |
+| Customer | Hold seats and buy with a promo code, My orders (QR tickets, refunds), reviews, watchlist, data download |
+| Staff | Scan tickets: choose today's screening, type or paste the code under a ticket's QR code |
+| Admin (`admin@example.com` / `admin12345`) | Reports: sales, occupancy, popular movies and genres, funnel, seat types, audience, registrations |
+
+Admins add cinemas, halls, movies, screenings and promo codes in the API docs (`/docs`): press
+**Authorize** and paste the `access_token` from `POST /auth/login`. Every request body there has a
+working example.
 
 ### Tests
 
@@ -51,6 +67,16 @@ docker compose exec backend pytest
 ```
 
 Tests use their own MongoDB database (`cinema_test`) and Redis database (15), so they don't touch your data.
+
+Frontend type check and lint: `docker compose exec frontend sh -c "npx tsc -b && npm run lint"`.
+
+### API spec
+
+After changing an endpoint, update the exported spec (a test checks that every endpoint has a summary, a description and valid examples):
+
+```sh
+docker compose exec -T backend python -m scripts.export_openapi > docs/openapi.json
+```
 
 ### Race test (for the demo)
 
