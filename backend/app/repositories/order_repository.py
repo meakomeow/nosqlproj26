@@ -79,6 +79,9 @@ class OrderRepository(MongoRepository[Order]):
         sold = {t["seat"] for doc in docs for t in doc["tickets"]}
         return sold & set(among) if among is not None else sold
 
+    async def paid_for_screening(self, screening_id: ObjectId) -> list[Order]:
+        return await self.find_many({"screening_id": screening_id, "status": PAID})
+
     async def list_for_user(self, user_id: ObjectId) -> list[Order]:
         return await self.find_many({"user_id": user_id}, sort=[("created_at", -1)])
 

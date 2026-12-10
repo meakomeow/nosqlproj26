@@ -26,6 +26,8 @@ class Settings(BaseSettings):
     cache_ttl_seconds: int = 300
     # How long a seat hold lasts before the seat is free again (FR5).
     hold_ttl_seconds: int = 600
+    # Analytics reports are cached this long; new events show up after it runs out.
+    report_cache_ttl_seconds: int = 60
 
     # Development only: an admin account created on startup if it doesn't exist yet.
     # Off unless set: docker-compose.yml and .env.example set it for local development,

@@ -13,6 +13,7 @@ from app.repositories.hold_store import HoldStore
 from app.repositories.order_repository import OrderRepository
 from app.repositories.promo_code_repository import PromoCodeRepository
 from app.repositories.screening_repository import ScreeningRepository
+from app.services.event_recorder import EventRecorder
 from app.services.seat_service import ensure_on_sale, ensure_seats_exist
 
 log = logging.getLogger(__name__)
@@ -45,12 +46,14 @@ class OrderService:
         orders: OrderRepository,
         promo_codes: PromoCodeRepository,
         holds: HoldStore,
+        events: EventRecorder | None = None,
     ) -> None:
         self.screenings = screenings
         self.halls = halls
         self.orders = orders
         self.promo_codes = promo_codes
         self.holds = holds
+        self.events = events or EventRecorder.disabled()
 
     # Checkout
 
@@ -106,6 +109,7 @@ class OrderService:
             if promo is not None:
                 await self._give_back_use(promo.code)
             raise Conflict("The screening was cancelled; the order was refunded", code="screening_cancelled")
+        self.events.purchase(order, screening, hall, user)
         return order
 
     async def _give_back_use(self, code: str) -> None:
@@ -147,6 +151,7 @@ class OrderService:
         now = datetime.now(UTC)
         refunded = await self.orders.refund(order_id, user.id, now)
         if refunded is not None:
+            self.events.refund(refunded)
             return refunded
         current = await self.orders.find_by_id(order_id)
         if current is None or current.user_id != user.id:

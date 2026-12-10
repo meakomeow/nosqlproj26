@@ -10,9 +10,11 @@ import re
 # Point the app at test databases before it reads its settings.
 os.environ["MONGO_DB"] = "cinema_test"
 os.environ["REDIS_URL"] = re.sub(r"/\d+$", "", os.environ.get("REDIS_URL", "redis://localhost:6379/0")) + "/15"
+os.environ["CLICKHOUSE_DB"] = "cinema_test"
 os.environ["DEV_ADMIN_EMAIL"] = "admin@example.org"
 os.environ["DEV_ADMIN_PASSWORD"] = "admin-password"
 
+import clickhouse_connect  # noqa: E402
 import pytest  # noqa: E402
 import redis  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
@@ -40,13 +42,31 @@ def redis_client():
     r.close()
 
 
+@pytest.fixture(scope="session")
+def clickhouse():
+    """A plain (non-async) client on the test ClickHouse database."""
+    login = {
+        "host": settings.clickhouse_host,
+        "port": settings.clickhouse_port,
+        "username": settings.clickhouse_user,
+        "password": settings.clickhouse_password,
+    }
+    bootstrap = clickhouse_connect.get_client(**login, database="default")
+    bootstrap.command(f"CREATE DATABASE IF NOT EXISTS {settings.clickhouse_db}")
+    bootstrap.close()
+    client = clickhouse_connect.get_client(**login, database=settings.clickhouse_db)
+    yield client
+    client.close()
+
+
 @pytest.fixture
-def client(mongo_db, redis_client):
+def client(mongo_db, redis_client, clickhouse):
     """An API client on empty test databases. Starting it applies validators and indexes."""
     for spec in ALL_COLLECTIONS:
         # Delete documents but keep the collections, so validators and indexes stay.
         mongo_db[spec.name].delete_many({})
     redis_client.flushdb()
+    clickhouse.command("TRUNCATE TABLE IF EXISTS events")
     with TestClient(app) as test_client:
         yield test_client
 

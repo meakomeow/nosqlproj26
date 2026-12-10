@@ -12,6 +12,7 @@ from app.repositories.hall_repository import HallRepository
 from app.repositories.hold_store import HoldStore
 from app.repositories.order_repository import OrderRepository
 from app.repositories.screening_repository import ScreeningRepository
+from app.services.event_recorder import EventRecorder
 
 # A user can hold at most as many seats of one screening as fit in one order.
 MAX_HOLDS_PER_SCREENING = MAX_TICKETS_PER_ORDER
@@ -60,11 +61,13 @@ class SeatService:
         halls: HallRepository,
         orders: OrderRepository,
         holds: HoldStore,
+        events: EventRecorder | None = None,
     ) -> None:
         self.screenings = screenings
         self.halls = halls
         self.orders = orders
         self.holds = holds
+        self.events = events or EventRecorder.disabled()
 
     async def seat_map(self, screening_id: ObjectId, user_id: ObjectId | None) -> SeatMap:
         screening = await self.screenings.get(screening_id)
@@ -105,6 +108,7 @@ class SeatService:
             )
         if not await self.holds.take(screening.id, seat, user_id):
             raise Conflict("Someone else is holding this seat", code="seat_held")
+        self.events.seat_hold(screening, hall, hall.seats()[seat].value, user_id)
         return await self.holds.ttl_of(screening.id, seat)
 
     async def release(self, screening_id: ObjectId, seat: str, user_id: ObjectId) -> None:
