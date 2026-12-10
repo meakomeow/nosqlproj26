@@ -85,14 +85,31 @@ class CatalogService:
         current = await self.halls.get(hall_id)
         hall = replace(current, name=name, formats=formats, layout=layout)
         hall.validate_layout()
-        if hall.seats() != current.seats() and await self.screenings.exists(
-            {"hall_id": hall_id, "status": ScreeningStatus.SCHEDULED.value, "ends_at": {"$gt": datetime.now(UTC)}}
-        ):
-            # Seat maps, holds and sold tickets of upcoming screenings refer to the current seats.
-            raise Conflict("The hall has upcoming screenings; its seats can't change", code="hall_has_screenings")
-        updated = await self.halls.update(hall, read_version)
+        if hall.seats() == current.seats():
+            updated = await self.halls.update(hall, read_version)
+        else:
+            updated = await self._update_seats(hall, current, read_version)
         await self.cache.clear()
         return updated
+
+    async def _update_seats(self, hall: Hall, current: Hall, read_version: int) -> Hall:
+        """Save a hall whose seats change, which only works while it has no upcoming screenings.
+
+        Seat maps, holds and sold tickets of upcoming screenings refer to the current seats.
+        """
+        busy = Conflict("The hall has upcoming screenings; its seats can't change", code="hall_has_screenings")
+        if await self.screenings.exists(
+            {"hall_id": hall.id, "status": ScreeningStatus.SCHEDULED.value, "ends_at": {"$gt": datetime.now(UTC)}}
+        ):
+            raise busy
+        # The check above and the update are two steps. A screening added in between first bumps
+        # the hall's counter, so the update below then matches nothing and fails.
+        try:
+            return await self.halls.update(hall, read_version, self.halls.no_screening_added_since(current))
+        except Conflict as exc:
+            if exc.code == "version_conflict" and exc.details["current_version"] == read_version:
+                raise busy from None  # the version is fine, so it was the counter
+            raise
 
     async def delete_hall(self, hall_id: ObjectId) -> None:
         if await self.screenings.exists({"hall_id": hall_id}):

@@ -74,6 +74,8 @@ class ScheduleService:
             prices=new.prices,
             now=datetime.now(UTC),
         )
+        # Before the insert, so a layout change racing this screening sees it (CatalogService._update_seats).
+        await self.halls.note_screening_added(hall.id)
         try:
             # The unique index {hall_id, slots} rejects an overlap, even between parallel requests.
             await self.screenings.insert(screening)

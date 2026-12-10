@@ -108,3 +108,38 @@ class OrderRepository(MongoRepository[Order]):
             {"$set": {"status": OrderStatus.REFUNDED.value, "refunded_at": now}},
         )
         return result.modified_count
+
+    async def find_by_ticket_code(self, code: str) -> Order | None:
+        doc = await self.collection.find_one({"tickets.code": code})
+        return self.to_entity(doc) if doc else None
+
+    async def scan_ticket(self, code: str, screening_id: ObjectId, now: datetime) -> Order | None:
+        """Mark a ticket scanned if it's for this screening, its order is paid and it isn't scanned yet.
+
+        Every condition is part of the one update that sets ``scanned_at``, so of two scans of
+        the same ticket at the same moment only one matches. None if nothing matched.
+        """
+        doc = await self.collection.find_one_and_update(
+            {
+                "screening_id": screening_id,
+                "status": PAID,
+                "tickets": {"$elemMatch": {"code": code, "scanned_at": None}},
+            },
+            # `$` is the ticket that $elemMatch found.
+            {"$set": {"tickets.$.scanned_at": now}},
+            return_document=ReturnDocument.AFTER,
+        )
+        return self.to_entity(doc) if doc else None
+
+    async def has_attended(self, user_id: ObjectId, screening_ids: list[ObjectId]) -> bool:
+        """True if the user has a paid order with a scanned ticket for any of the screenings."""
+        if not screening_ids:
+            return False
+        return await self.exists(
+            {
+                "user_id": user_id,
+                "screening_id": {"$in": screening_ids},
+                "status": PAID,
+                "tickets.scanned_at": {"$ne": None},
+            }
+        )

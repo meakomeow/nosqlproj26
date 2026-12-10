@@ -53,6 +53,11 @@ class ScreeningRepository(VersionedRepository[Screening]):
         # The only unique index is hall_slot_unique: another scheduled screening holds a slot.
         return Conflict("The hall is busy at this time", code="hall_busy")
 
+    async def ids_for_movie(self, movie_id: ObjectId) -> list[ObjectId]:
+        """Ids of every screening of the movie, cancelled ones included."""
+        docs = await self.collection.find({"movie_id": movie_id}, projection={"_id": 1}).to_list()
+        return [doc["_id"] for doc in docs]
+
     async def find_overlapping(self, hall_id: ObjectId, slots: list[datetime]) -> list[Screening]:
         """Scheduled screenings of the hall that occupy any of ``slots``."""
         return await self.find_many(

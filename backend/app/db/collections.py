@@ -113,6 +113,8 @@ HALLS = CollectionSpec(
                 ),
             },
             "version": VERSION,
+            # Bumped by every new screening, so a layout change can tell that one was just added.
+            "screenings_added": {"bsonType": "int", "minimum": 0},
         },
     ),
     indexes=[IndexModel([("cinema_id", ASCENDING), ("name", ASCENDING)], name="cinema_hall_name_unique", unique=True)],
