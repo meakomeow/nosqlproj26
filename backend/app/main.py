@@ -12,7 +12,7 @@ from app.dependencies import require_database_ready
 from app.errors import install_error_handlers
 from app.repositories.session_store import SessionStore
 from app.repositories.user_repository import UserRepository
-from app.routers import auth, cinemas, health, movies, schedule, users
+from app.routers import auth, cinemas, health, movies, orders, schedule, seats, users
 from app.services.auth_service import AuthService
 
 logging.basicConfig(level=logging.INFO)
@@ -73,7 +73,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="Cinema API",
     description="Cinema chain booking system: schedules, seat holds, tickets, reviews and analytics.",
-    version="0.4.0",
+    version="0.6.0",
     lifespan=lifespan,
 )
 
@@ -88,5 +88,6 @@ app.add_middleware(
 install_error_handlers(app)
 
 app.include_router(health.router)
-for router in (auth.router, users.router, cinemas.router, movies.router, schedule.router):
-    app.include_router(router, dependencies=[Depends(require_database_ready)])
+API_ROUTERS = (auth, users, cinemas, movies, schedule, seats, orders)
+for module in API_ROUTERS:
+    app.include_router(module.router, dependencies=[Depends(require_database_ready)])

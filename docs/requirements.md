@@ -24,7 +24,7 @@ Each entity is one collection. Data that is always read together with its parent
 - **halls**: cinema, name, supported formats, seat layout (embedded: rows, seats, seat type `standard`, `vip` or `wheelchair`)
 - **movies**: title, description, genres, duration, age rating, release date, languages, poster, cast and directors (embedded)
 - **screenings**: movie, hall, start and end time, format (`2D`, `3D`, `IMAX`), language and subtitles, price per seat type, status (`scheduled`, `cancelled`), time slots (see "Conflicting data")
-- **orders**: user, screening, promo code, total, status (`paid`, `refunded`), created at, tickets (embedded: seat, seat type, price, QR code, scanned at)
+- **orders**: user, screening, screening start (copied, for the refund deadline), promo code, discount, total, status (`paid`, `refunded`), created at, tickets (embedded: seat, seat type, price, QR code, scanned at)
 - **promo_codes**: code, discount %, valid period, usage limit, times used
 - **reviews**: user, movie, rating 1–10, text, created at
 
@@ -64,7 +64,7 @@ Every rule that two users could break at the same time is enforced by MongoDB it
 | Two screenings overlap in one hall | Each screening stores the 15-minute slots it occupies (start to end plus cleaning). Unique index `{hall_id, slots}`, partial on `status: "scheduled"`, rejects a second screening on any taken slot. Cancelling a screening frees its slots. | 409 |
 | Promo code used past its limit | `updateOne({code, used: {$lt: limit}, valid period}, {$inc: {used: 1}})`. If the order insert then fails, the use is given back with `$inc: {used: -1}`. | 409 |
 | A ticket is scanned twice | `updateOne` that matches the ticket only while `scanned_at` is empty and the screening is the staff member's current one, then sets `tickets.$.scanned_at` | 409 |
-| A refund races the 2-hour deadline or a second refund | `updateOne({_id, status: "paid", screening_start > now + 2h}, {$set: {status: "refunded"}})` | 409 |
+| A refund races the 2-hour deadline or a second refund | The order keeps a copy of the screening start. `updateOne({_id, status: "paid", screening_starts_at: {$gt: now + 2h}}, {$set: {status: "refunded"}})` | 409 |
 | Two reviews of one movie by one user | Unique index `{user_id, movie_id}` on reviews | 409 |
 | Two accounts with one email | Unique index on `email`, case-insensitive collation | 409 |
 | The same movie added to a watchlist twice | `$addToSet` | 200, no duplicate |

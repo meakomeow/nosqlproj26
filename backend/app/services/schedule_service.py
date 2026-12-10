@@ -11,6 +11,7 @@ from app.domain.screening import Screening
 from app.repositories.cinema_repository import CinemaRepository
 from app.repositories.hall_repository import HallRepository
 from app.repositories.movie_repository import MovieRepository
+from app.repositories.order_repository import OrderRepository
 from app.repositories.response_cache import ResponseCache
 from app.repositories.screening_repository import ScreeningRepository
 
@@ -48,6 +49,7 @@ class ScheduleService:
         movies: MovieRepository,
         halls: HallRepository,
         cinemas: CinemaRepository,
+        orders: OrderRepository,
         cache: ResponseCache,
         timezone: ZoneInfo,
     ) -> None:
@@ -55,6 +57,7 @@ class ScheduleService:
         self.movies = movies
         self.halls = halls
         self.cinemas = cinemas
+        self.orders = orders
         self.cache = cache
         self.timezone = timezone
 
@@ -90,8 +93,15 @@ class ScheduleService:
         return await self.screenings.get(screening_id)
 
     async def cancel_screening(self, screening_id: ObjectId) -> Screening:
-        screening = await self.screenings.cancel(screening_id, datetime.now(UTC))
-        # Step 6 adds refunding the screening's orders here.
+        """Cancel a screening that hasn't started and refund all its paid orders (FR3).
+
+        Two writes on two collections without a transaction: if the API stopped between them,
+        the orders would stay paid. A checkout that races the cancel refunds its own order
+        (see OrderService.checkout), so no paid order is left once both finish.
+        """
+        now = datetime.now(UTC)
+        screening = await self.screenings.cancel(screening_id, now)
+        await self.orders.refund_screening(screening_id, now)
         await self.cache.clear()
         return screening
 

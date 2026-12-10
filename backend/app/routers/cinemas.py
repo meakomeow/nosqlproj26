@@ -79,9 +79,23 @@ async def create_hall(cinema_id: str, body: HallIn, _: Admin, catalog: Catalog) 
     return HallOut.from_hall(await catalog.create_hall(hall))
 
 
-@router.put("/admin/halls/{hall_id}", tags=["admin"], responses={**ADMIN_ERRORS, **VERSION_CONFLICT})
+@router.put(
+    "/admin/halls/{hall_id}",
+    tags=["admin"],
+    responses={
+        **ADMIN_ERRORS,
+        409: {
+            "model": ErrorResponse,
+            "description": "Someone changed it since you read it (`version_conflict`), or the seats would change "
+            "while the hall has upcoming screenings (`hall_has_screenings`)",
+        },
+    },
+)
 async def update_hall(hall_id: str, body: HallUpdate, _: Admin, catalog: Catalog) -> HallOut:
-    """Replace the hall's name, formats and layout. Send the `version` you read."""
+    """Replace the hall's name, formats and layout. Send the `version` you read.
+
+    The seats can change only while the hall has no upcoming screenings.
+    """
     hall = await catalog.update_hall(
         parse_object_id(hall_id, "hall"),
         name=body.name,

@@ -24,6 +24,8 @@ class Settings(BaseSettings):
     timezone: str = "Europe/Vilnius"
     # How long cached schedule and movie page responses live, if nothing clears them first.
     cache_ttl_seconds: int = 300
+    # How long a seat hold lasts before the seat is free again (FR5).
+    hold_ttl_seconds: int = 600
 
     # Development only: an admin account created on startup if it doesn't exist yet.
     # Off unless set: docker-compose.yml and .env.example set it for local development,

@@ -16,14 +16,19 @@ from app.domain.errors import Forbidden, ServiceUnavailable, Unauthorized
 from app.domain.user import Role, User
 from app.repositories.cinema_repository import CinemaRepository
 from app.repositories.hall_repository import HallRepository
+from app.repositories.hold_store import HoldStore
 from app.repositories.movie_repository import MovieRepository
+from app.repositories.order_repository import OrderRepository
+from app.repositories.promo_code_repository import PromoCodeRepository
 from app.repositories.response_cache import ResponseCache
 from app.repositories.screening_repository import ScreeningRepository
 from app.repositories.session_store import SessionStore
 from app.repositories.user_repository import UserRepository
 from app.services.auth_service import AuthService
 from app.services.catalog_service import CatalogService
+from app.services.order_service import OrderService
 from app.services.schedule_service import ScheduleService
+from app.services.seat_service import SeatService
 
 _bearer = HTTPBearer(auto_error=False, description="Session token from POST /auth/login")
 
@@ -62,15 +67,44 @@ def get_schedule_service(
         MovieRepository(db),
         HallRepository(db),
         CinemaRepository(db),
+        OrderRepository(db),
         cache,
         ZoneInfo(settings.timezone),
     )
+
+
+def get_hold_store(dbs: Annotated[Databases, Depends(get_dbs)]) -> HoldStore:
+    return HoldStore(dbs.redis, settings.hold_ttl_seconds)
+
+
+def get_seat_service(
+    dbs: Annotated[Databases, Depends(get_dbs)], holds: Annotated[HoldStore, Depends(get_hold_store)]
+) -> SeatService:
+    db = dbs.mongo
+    return SeatService(ScreeningRepository(db), HallRepository(db), OrderRepository(db), holds)
+
+
+def get_order_service(
+    dbs: Annotated[Databases, Depends(get_dbs)], holds: Annotated[HoldStore, Depends(get_hold_store)]
+) -> OrderService:
+    db = dbs.mongo
+    return OrderService(ScreeningRepository(db), HallRepository(db), OrderRepository(db), PromoCodeRepository(db), holds)
 
 
 async def get_token(credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)]) -> str:
     if credentials is None:
         raise Unauthorized("Log in first", code="not_logged_in")
     return credentials.credentials
+
+
+async def get_optional_user(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
+    auth: Annotated[AuthService, Depends(get_auth_service)],
+) -> User | None:
+    """The logged-in user, or None for an anonymous request. A bad token is still a 401."""
+    if credentials is None:
+        return None
+    return await auth.user_for_token(credentials.credentials)
 
 
 async def get_current_user(
@@ -92,8 +126,11 @@ def require_role(*roles: Role) -> Callable[..., Awaitable[User]]:
 
 
 CurrentUser = Annotated[User, Depends(get_current_user)]
+OptionalUser = Annotated[User | None, Depends(get_optional_user)]
 Admin = Annotated[User, Depends(require_role(Role.ADMIN))]
 Auth = Annotated[AuthService, Depends(get_auth_service)]
 Cache = Annotated[ResponseCache, Depends(get_cache)]
 Catalog = Annotated[CatalogService, Depends(get_catalog_service)]
 Schedule = Annotated[ScheduleService, Depends(get_schedule_service)]
+Seats = Annotated[SeatService, Depends(get_seat_service)]
+Orders = Annotated[OrderService, Depends(get_order_service)]

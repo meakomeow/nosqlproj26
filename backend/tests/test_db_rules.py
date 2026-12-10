@@ -41,9 +41,11 @@ def order_doc(screening_id: ObjectId, seats: list[str], status: str = "paid") ->
     return {
         "user_id": ObjectId(),
         "screening_id": screening_id,
+        "screening_starts_at": NOW + timedelta(days=1),
         "tickets": [ticket(s) for s in seats],
         "promo_code": None,
         "total": Decimal128("19.00"),
+        "discount_percent": 0,
         "status": status,
         "created_at": NOW,
     }
