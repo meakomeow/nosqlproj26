@@ -1,6 +1,22 @@
-from typing import Any
+from typing import Annotated, Any
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+
+# A MongoDB id in a request body; anything else is a 422.
+ObjectIdStr = Annotated[str, StringConstraints(pattern="^[0-9a-f]{24}$")]
+
+# The version of a document the client read, sent back with an update (optimistic locking).
+Version = Annotated[int, Field(ge=1, description="The `version` you read. 409 if someone changed it since.")]
+
+
+def text(max_length: int = 200) -> Any:
+    """A required string with surrounding spaces removed."""
+    return Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=max_length)]
+
+
+def unique(items: list) -> list:
+    """``items`` without repeats, in their first order."""
+    return list(dict.fromkeys(items))
 
 
 class RequestModel(BaseModel):

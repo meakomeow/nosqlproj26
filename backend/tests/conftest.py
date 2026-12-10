@@ -63,3 +63,9 @@ def login(client: TestClient, email: str, password: str) -> dict:
     res = client.post("/auth/login", json={"email": email, "password": password})
     assert res.status_code == 200, res.text
     return {"Authorization": f"Bearer {res.json()['access_token']}"}
+
+
+@pytest.fixture
+def admin(client) -> dict:
+    """Authorization header of the development admin."""
+    return login(client, ADMIN["email"], ADMIN["password"])

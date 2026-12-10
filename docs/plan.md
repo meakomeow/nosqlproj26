@@ -46,7 +46,7 @@ FastAPI app, MongoDB, Redis and ClickHouse in Docker Compose, `/health`, React s
 
 **Done when:** tests cover registration, a duplicate email (409), login, logout and role checks.
 
-### Step 3. Cinemas, halls and movies (FR2, part of FR3)
+### Step 3. Cinemas, halls and movies (FR2, part of FR3) (done)
 
 - Admin CRUD for cinemas, halls with seat layouts, and movies.
 - Hall layout validation: unique seat ids, known seat types.
@@ -55,7 +55,7 @@ FastAPI app, MongoDB, Redis and ClickHouse in Docker Compose, `/health`, React s
 
 **Done when:** tests cover CRUD, layout validation and a version conflict.
 
-### Step 4. Screenings and schedule (FR3, FR4)
+### Step 4. Screenings and schedule (FR3, FR4) (done)
 
 - Admin creates and cancels screenings. Start time must be on the 15-minute grid. The service computes `end` and the list of occupied 15-minute `slots`, including cleaning.
 - Overlap protection by the unique partial index `{hall_id, slots}`. Cancelling a screening frees its slots.

@@ -44,3 +44,8 @@ class Conflict(DomainError):
 
     status_code = 409
     code = "conflict"
+
+
+class ServiceUnavailable(DomainError):
+    status_code = 503
+    code = "service_unavailable"

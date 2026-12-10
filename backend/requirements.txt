@@ -5,4 +5,6 @@ redis==8.2.0
 clickhouse-connect[async]==1.14.0
 pydantic-settings==2.16.4
 argon2-cffi==25.1.0
+# Time zone data for Windows, which has none built in.
+tzdata==2026.6
 pytest==9.2.0
