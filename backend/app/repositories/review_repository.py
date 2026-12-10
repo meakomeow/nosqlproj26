@@ -36,8 +36,19 @@ class ReviewRepository(MongoRepository[Review]):
         # The unique index {user_id, movie_id}: one review per user and movie, even for parallel posts.
         return Conflict("You have already reviewed this movie", code="already_reviewed")
 
-    async def list_for_movie(self, movie_id: ObjectId) -> list[Review]:
-        return await self.find_many({"movie_id": movie_id}, sort=[("created_at", -1)])
+    async def list_for_movie(self, movie_id: ObjectId, limit: int, after: Review | None = None) -> list[Review]:
+        """Newest first, one page at a time: `after` is the last review of the previous page.
+
+        Sorted by (created_at, _id) so reviews with the same timestamp still have a fixed order
+        and none is skipped or repeated between pages.
+        """
+        query: dict[str, Any] = {"movie_id": movie_id}
+        if after is not None:
+            query["$or"] = [
+                {"created_at": {"$lt": after.created_at}},
+                {"created_at": after.created_at, "_id": {"$lt": after.id}},
+            ]
+        return await self.find_many(query, sort=[("created_at", -1), ("_id", -1)], limit=limit)
 
     async def list_for_user(self, user_id: ObjectId) -> list[Review]:
         return await self.find_many({"user_id": user_id}, sort=[("created_at", -1)])

@@ -13,7 +13,7 @@ async def _ping_clickhouse(dbs: Databases) -> None:
     await client.query("SELECT 1")
 
 
-@router.get("/health")
+@router.get("/health", summary="Check that every database answers")
 async def health(request: Request, response: Response) -> dict:
     """Check that MongoDB, Redis and ClickHouse are reachable and database setup is done."""
     dbs: Databases = request.app.state.dbs

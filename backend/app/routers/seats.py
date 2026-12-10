@@ -10,7 +10,11 @@ router = APIRouter(tags=["seats"])
 LOGGED_IN = {401: {"model": ErrorResponse}, 404: {"model": ErrorResponse}}
 
 
-@router.get("/screenings/{screening_id}/seats", responses={404: {"model": ErrorResponse}})
+@router.get(
+    "/screenings/{screening_id}/seats",
+    summary="Seat map of a screening",
+    responses={404: {"model": ErrorResponse}},
+)
 async def seat_map(screening_id: str, seats: Seats, user: OptionalUser) -> SeatMapOut:
     """The hall's seats with their prices and states: free, held, sold, or `yours` if you hold it (FR5).
 
@@ -21,7 +25,7 @@ async def seat_map(screening_id: str, seats: Seats, user: OptionalUser) -> SeatM
 
 
 @router.post(
-    "/screenings/{screening_id}/holds",
+    "/screenings/{screening_id}/holds", summary="Hold a seat for 10 minutes",
     status_code=status.HTTP_201_CREATED,
     responses={
         **LOGGED_IN,
@@ -43,7 +47,7 @@ async def hold_seat(screening_id: str, body: HoldRequest, user: CurrentUser, sea
 
 
 @router.delete(
-    "/screenings/{screening_id}/holds/{seat}",
+    "/screenings/{screening_id}/holds/{seat}", summary="Release a held seat",
     status_code=status.HTTP_204_NO_CONTENT,
     responses={**LOGGED_IN, 409: {"model": ErrorResponse, "description": "You don't hold this seat (`seat_not_held`)"}},
 )

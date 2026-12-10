@@ -26,6 +26,8 @@ class Settings(BaseSettings):
     cache_ttl_seconds: int = 300
     # How long a seat hold lasts before the seat is free again (FR5).
     hold_ttl_seconds: int = 600
+    # Longest wait for a ClickHouse answer before an event is dropped or a report answers 503.
+    clickhouse_timeout_seconds: int = 10
     # Analytics reports are cached this long; new events show up after it runs out.
     report_cache_ttl_seconds: int = 60
 

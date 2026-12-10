@@ -9,7 +9,7 @@ router = APIRouter(tags=["staff"])
 
 
 @router.post(
-    "/staff/screenings/{screening_id}/scan",
+    "/staff/screenings/{screening_id}/scan", summary="Scan a ticket at the entrance",
     responses={
         401: {"model": ErrorResponse},
         403: {"model": ErrorResponse, "description": "Only staff and admins scan tickets"},

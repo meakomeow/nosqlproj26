@@ -4,11 +4,13 @@ from typing import Annotated
 from pydantic import BaseModel, Field, StringConstraints
 
 from app.domain.review import Rating, Review
-from app.schemas.common import RequestModel
+from app.schemas.common import RequestModel, example
 from app.services.review_service import ReviewWithAuthor
 
 
 class ReviewIn(RequestModel):
+    model_config = example({"rating": 8, "text": "Loved the sound design."})
+
     rating: int = Field(ge=1, le=10, examples=[8])
     text: Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)] = Field(
         default="", examples=["Loved the sound design."]

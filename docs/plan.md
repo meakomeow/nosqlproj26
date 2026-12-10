@@ -111,7 +111,7 @@ FastAPI app, MongoDB, Redis and ClickHouse in Docker Compose, `/health`, React s
 
 **Done when:** one command fills an empty database and all reports show data.
 
-### Step 11. Frontend
+### Step 11. Frontend (done)
 
 Minimal pages that use the API:
 
@@ -126,11 +126,11 @@ Admin data entry can stay in Swagger (`/docs`).
 
 **Done when:** the whole demo plan from the requirements works in the browser.
 
-### Step 12. API documentation and presentation
+### Step 12. API documentation and presentation (done, except the rehearsal)
 
 - Summaries, descriptions and examples on every endpoint, so `/docs` reads well. Export `docs/openapi.json`.
-- Architecture and data model diagrams for the slides.
-- Rehearse the 3–4 minute demo on seeded data.
+- Architecture and data model diagrams for the slides: [architecture.md](architecture.md).
+- Slides outline and demo script: [demo.md](demo.md). Rehearse the 3–4 minute demo on seeded data.
 
 **Done when:** the presentation fits in 10 minutes and the demo runs from a clean `docker compose up`.
 

@@ -253,7 +253,7 @@ REVIEWS = CollectionSpec(
     indexes=[
         # FR9: one review per user and movie.
         IndexModel([("user_id", ASCENDING), ("movie_id", ASCENDING)], name="user_movie_unique", unique=True),
-        IndexModel([("movie_id", ASCENDING), ("created_at", DESCENDING)], name="movie_reviews"),
+        IndexModel([("movie_id", ASCENDING), ("created_at", DESCENDING), ("_id", DESCENDING)], name="movie_reviews_page"),
     ],
 )
 

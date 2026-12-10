@@ -101,15 +101,19 @@ class OrderService:
                 await self._give_back_use(promo.code)
         await self.holds.release_all(screening.id, seats, user.id)
 
+        # The order is saved and paid, so it's a purchase for analytics even if it's refunded right
+        # below: every refund event then has a purchase event to cancel out, whoever refunds it.
+        self.events.purchase(order, screening, hall, user)
+
         # An admin may have cancelled the screening between our check and the insert.
         # Cancelling refunds the screening's paid orders, so refund this one the same way.
         # The customer gets an error and keeps nothing, so the promo code use goes back too.
         if (await self.screenings.get(screening.id)).status is ScreeningStatus.CANCELLED:
-            await self.orders.refund_screening(screening.id, datetime.now(UTC))
+            for refunded in await self.orders.refund_screening(screening.id, datetime.now(UTC)):
+                self.events.refund(refunded)
             if promo is not None:
                 await self._give_back_use(promo.code)
             raise Conflict("The screening was cancelled; the order was refunded", code="screening_cancelled")
-        self.events.purchase(order, screening, hall, user)
         return order
 
     async def _give_back_use(self, code: str) -> None:

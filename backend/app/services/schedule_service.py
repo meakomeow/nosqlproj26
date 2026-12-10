@@ -107,12 +107,10 @@ class ScheduleService:
         """
         now = datetime.now(UTC)
         screening = await self.screenings.cancel(screening_id, now)
-        # Read first, only for the analytics events: the refund itself is one update_many.
-        to_refund = await self.orders.paid_for_screening(screening_id)
-        await self.orders.refund_screening(screening_id, now)
+        refunded = await self.orders.refund_screening(screening_id, now)
         await self.cache.clear()
         self.events.screening_cancelled(screening)
-        for order in to_refund:
+        for order in refunded:  # only the orders this call refunded, so none is counted twice
             self.events.refund(order)
         return screening
 

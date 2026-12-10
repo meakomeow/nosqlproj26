@@ -29,10 +29,18 @@ class RequestModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+def example(body: dict[str, Any]) -> ConfigDict:
+    """Config for a request body with a whole example, which Swagger's "Try it out" fills in.
+
+    tests/test_docs.py checks that every example is valid.
+    """
+    return ConfigDict(extra="forbid", json_schema_extra={"examples": [body]})
+
+
 class ErrorBody(BaseModel):
-    code: str
-    message: str
-    details: Any = None
+    code: str = Field(description="Stable and machine-readable; check this, not the message", examples=["seats_taken"])
+    message: str = Field(examples=["Some seats are already sold"])
+    details: Any = Field(default=None, examples=[{"seats": ["A-3"]}])
 
 
 class ErrorResponse(BaseModel):

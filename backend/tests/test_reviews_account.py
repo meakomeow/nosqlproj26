@@ -1,6 +1,9 @@
 """Step 8: reviews (FR9), the watchlist (FR10) and the data export (FR11)."""
 
 from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
+
+from bson import ObjectId
 
 from tests.test_catalog import create_movie
 from tests.test_orders import hold_and_buy
@@ -79,6 +82,62 @@ def test_reviews_and_cached_rating(client, show, staff):
 
     listed = client.get(f"/movies/{movie_id}/reviews").json()
     assert [(r["author"], r["rating"]) for r in listed] == [("Petras J.", 5), ("Ona J.", 8)]
+
+
+def test_reviews_come_a_page_at_a_time(client, show, mongo_db):
+    """Paging by (created_at, _id): reviews written in the same millisecond are neither skipped nor repeated."""
+    movie_id = ObjectId(show["movie"]["id"])
+    same_time = datetime(2026, 1, 5, 12, 0, tzinfo=UTC)
+    times = [same_time] * 5 + [same_time - timedelta(minutes=i) for i in range(1, 4)]
+    docs = [
+        {"_id": ObjectId(), "user_id": ObjectId(), "movie_id": movie_id, "rating": 7, "text": "", "created_at": t}
+        for t in times
+    ]
+    mongo_db.reviews.insert_many(docs)
+    expected = [str(d["_id"]) for d in sorted(docs, key=lambda d: (d["created_at"], d["_id"]), reverse=True)]
+
+    seen, before = [], None
+    while True:
+        params = {"limit": 3} | ({"before": before} if before else {})
+        page = client.get(f"/movies/{movie_id}/reviews", params=params).json()
+        seen += [r["id"] for r in page]
+        if len(page) < 3:
+            break
+        before = page[-1]["id"]
+    assert seen == expected
+    assert client.get(f"/movies/{movie_id}/reviews").json()[0]["author"] == "Former user"
+
+    assert client.get(f"/movies/{movie_id}/reviews", params={"limit": 0}).status_code == 422
+    assert client.get(f"/movies/{movie_id}/reviews", params={"limit": 101}).status_code == 422
+    assert client.get(f"/movies/{movie_id}/reviews", params={"before": "nope"}).status_code == 404
+    other = client.get(f"/movies/{movie_id}/reviews", params={"before": str(ObjectId())})
+    assert other.status_code == 404
+
+
+def test_old_review_index_is_replaced(client, mongo_db):
+    """A database set up before paging has the old index; startup drops it and adds the new one."""
+    import asyncio
+
+    from pymongo import AsyncMongoClient
+
+    from app.config import settings
+    from app.db.init_db import init_mongo
+
+    mongo_db.reviews.drop_index("movie_reviews_page")
+    mongo_db.reviews.create_index([("movie_id", 1), ("created_at", -1)], name="movie_reviews")
+
+    async def setup():
+        async_client = AsyncMongoClient(settings.mongo_url)
+        try:
+            await init_mongo(async_client[settings.mongo_db])
+            await init_mongo(async_client[settings.mongo_db])  # still fine the second time
+        finally:
+            await async_client.close()
+
+    asyncio.run(setup())
+    names = set(mongo_db.reviews.index_information())
+    assert "movie_reviews" not in names
+    assert "movie_reviews_page" in names
 
 
 def test_invalid_reviews(client, show, staff):
