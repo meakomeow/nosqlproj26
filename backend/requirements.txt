@@ -1,0 +1,6 @@
+fastapi[standard]>=0.115
+pymongo>=4.13
+redis>=6.0
+clickhouse-connect[async]>=0.8
+pydantic-settings>=2.6
+pytest>=8.3
