@@ -1,9 +1,11 @@
 from dataclasses import replace
+from datetime import UTC, datetime
 
 from bson import ObjectId
 
 from app.domain.catalog import Cinema, Format, Hall, Movie, Row
 from app.domain.errors import Conflict
+from app.domain.screening import ScreeningStatus
 from app.repositories.cinema_repository import CinemaRepository
 from app.repositories.hall_repository import HallRepository
 from app.repositories.movie_repository import MovieRepository
@@ -83,6 +85,11 @@ class CatalogService:
         current = await self.halls.get(hall_id)
         hall = replace(current, name=name, formats=formats, layout=layout)
         hall.validate_layout()
+        if hall.seats() != current.seats() and await self.screenings.exists(
+            {"hall_id": hall_id, "status": ScreeningStatus.SCHEDULED.value, "ends_at": {"$gt": datetime.now(UTC)}}
+        ):
+            # Seat maps, holds and sold tickets of upcoming screenings refer to the current seats.
+            raise Conflict("The hall has upcoming screenings; its seats can't change", code="hall_has_screenings")
         updated = await self.halls.update(hall, read_version)
         await self.cache.clear()
         return updated

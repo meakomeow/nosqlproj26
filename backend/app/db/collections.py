@@ -192,12 +192,15 @@ TICKET = obj(
 ORDERS = CollectionSpec(
     name="orders",
     validator=document(
-        ["user_id", "screening_id", "tickets", "total", "status", "created_at"],
+        ["user_id", "screening_id", "screening_starts_at", "tickets", "total", "discount_percent", "status", "created_at"],
         {
             "user_id": OBJECT_ID,
             "screening_id": OBJECT_ID,
+            # Copied from the screening, so a refund checks its deadline in one conditional update.
+            "screening_starts_at": DATE,
             "tickets": {"bsonType": "array", "minItems": 1, "maxItems": 8, "items": TICKET},
-            "promo_code": {"bsonType": ["string", "null"]},
+            "promo_code": {"bsonType": ["string", "null"], "pattern": "^[A-Z0-9]{3,20}$"},
+            "discount_percent": {"bsonType": "int", "minimum": 0, "maximum": 100},
             "total": MONEY,
             "status": {"enum": ["paid", "refunded"]},
             "created_at": DATE,

@@ -42,6 +42,14 @@ docker compose exec backend pytest
 
 Tests use their own MongoDB database (`cinema_test`) and Redis database (15), so they don't touch your data.
 
+### Race test (for the demo)
+
+```sh
+docker compose exec backend python scripts/race_test.py
+```
+
+Creates a fresh screening and has 50 users go for the same seat at once: 50 parallel holds, then 50 parallel checkouts, then 50 paid orders inserted straight into MongoDB. Each seat ends up sold exactly once. It writes to the development database.
+
 ### Useful commands
 
 | Command | What it does |

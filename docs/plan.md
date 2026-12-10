@@ -64,7 +64,7 @@ FastAPI app, MongoDB, Redis and ClickHouse in Docker Compose, `/health`, React s
 
 **Done when:** tests show an overlapping screening gets 409, a cancelled screening frees its time, and the second schedule request is a cache hit.
 
-### Step 5. Seat map and holds (FR5)
+### Step 5. Seat map and holds (FR5) (done)
 
 - Seat map of a screening: hall layout, plus seats sold (from paid orders) and seats held (from Redis).
 - Hold and release a seat: `SET hold:{screening}:{seat} {user} NX EX 600`. Only the holder can release it.
@@ -72,13 +72,13 @@ FastAPI app, MongoDB, Redis and ClickHouse in Docker Compose, `/health`, React s
 
 **Done when:** tests show a second user can't hold a held seat, and the hold disappears after its TTL.
 
-### Step 6. Checkout, orders and refunds (FR6, FR7)
+### Step 6. Checkout, orders and refunds (FR6, FR7) (done)
 
 - Promo codes: admin creates them; checkout reserves a use with a conditional `$inc` and gives it back if the order fails.
 - Checkout: check the user's holds, compute prices, insert one paid order with all tickets embedded, each with a unique QR code. The unique partial index `{screening_id, tickets.seat}` rejects any seat that is already sold. Then delete the holds.
 - My orders, one order with its tickets.
-- Refund: one conditional update that only matches a paid order more than 2 hours before the screening. Admin cancelling a screening refunds all its orders.
-- `scripts/race_test.py`: 50 parallel checkouts of the same seat.
+- Refund: one conditional update that only matches a paid order more than 2 hours before the screening. The order keeps a copy of the screening start for this. Admin cancelling a screening refunds all its orders.
+- `scripts/race_test.py`: 50 parallel holds and 50 parallel checkouts of the same seat, then 50 parallel inserts straight into MongoDB.
 
 **Done when:** tests cover a sold seat (409), a used-up promo code (409), a late refund (409), a repeated refund (409), and the race script shows exactly one success.
 
