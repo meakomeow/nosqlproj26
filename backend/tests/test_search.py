@@ -64,33 +64,33 @@ def search(client, q: str, **params) -> list[str]:
 def catalogue(client, admin) -> dict[str, dict]:
     movies = [
         MOVIE,
-        MOVIE | {"title": "Broken River", "genres": ["drama"], "description": "Two brothers and a flood.",
-                 "cast": [{"name": "Ona Žukauskas", "character": "Rita"}], "directors": ["Tomas Savickas"]},
-        MOVIE | {"title": "Glass Horizon", "genres": ["romance", "sci-fi"], "description": "Love on a space station.",
-                 "cast": [], "directors": ["Ieva Kazlauskas"]},
-        MOVIE | {"title": "Midnight Harbour", "genres": ["documentary"], "description": "A river port at night.",
-                 "cast": [], "directors": ["Tomas Jankauskas"]},
+        MOVIE | {"title": "Howl's Moving Castle", "genres": ["fantasy"], "description": "A young hatter is cursed.",
+                 "cast": [{"name": "Chieko Baishō", "character": "Sophie"}], "directors": ["Hayao Miyazaki"]},
+        MOVIE | {"title": "Star Wars", "genres": ["adventure", "sci-fi"], "description": "A farm boy joins a rebellion.",
+                 "cast": [], "directors": ["George Lucas"]},
+        MOVIE | {"title": "The Godfather", "genres": ["crime"], "description": "A moving story of a crime family.",
+                 "cast": [], "directors": ["Francis Ford Coppola"]},
     ]
     return {m["title"]: create_movie(client, admin, **m) for m in movies}
 
 
 def test_finds_movies_despite_typos_and_unfinished_words(client, catalogue):
-    assert search(client, "brokn rivr") == ["Broken River"]  # a typo in each word
-    assert search(client, "harbor") == ["Midnight Harbour"]
-    assert search(client, "glass hor") == ["Glass Horizon"]  # the last word is still being typed
-    assert search(client, "BROKEN") == ["Broken River"]
-    assert search(client, "zukauskas") == ["Broken River"]  # the cast, without the accent
+    assert search(client, "howls movng") == ["Howl's Moving Castle"]  # a typo in each word
+    assert search(client, "godfater") == ["The Godfather"]
+    assert search(client, "star wa") == ["Star Wars"]  # the last word is still being typed
+    assert search(client, "CASTLE") == ["Howl's Moving Castle"]
+    assert search(client, "baisho") == ["Howl's Moving Castle"]  # the cast, without the accent
     assert search(client, "chalamet") == ["Dune: Part Two"]
     assert search(client, "fremen") == ["Dune: Part Two"]  # a word from the description
-    assert search(client, "savickas drama") == ["Broken River"]  # a director and a genre
-    assert search(client, "savickas romance") == []  # every word has to match
+    assert search(client, "miyazaki fantasy") == ["Howl's Moving Castle"]  # a director and a genre
+    assert search(client, "miyazaki crime") == []  # every word has to match
     assert search(client, "   ") == []
 
 
 def test_title_matches_rank_first_and_genre_filters(client, catalogue):
-    # "river" is in one title and in another movie's description.
-    assert search(client, "river") == ["Broken River", "Midnight Harbour"]
-    assert search(client, "river", genre="documentary") == ["Midnight Harbour"]
+    # "moving" is in one title and in another movie's description.
+    assert search(client, "moving") == ["Howl's Moving Castle", "The Godfather"]
+    assert search(client, "moving", genre="crime") == ["The Godfather"]
     assert len(search(client, "sci")) == 2
     assert len(search(client, "sci", limit=1)) == 1
 
@@ -101,15 +101,15 @@ def test_results_are_full_movies_from_mongodb(client, catalogue):
 
 
 def test_saving_a_movie_updates_the_index(client, admin, catalogue):
-    movie = catalogue["Glass Horizon"]
+    movie = catalogue["Star Wars"]
     url = f"/admin/movies/{movie['id']}"
-    res = client.put(url, json=MOVIE | {"title": "Paper Orchard", "genres": ["family"], "version": 1}, headers=admin)
+    res = client.put(url, json=MOVIE | {"title": "Toy Story", "genres": ["family"], "version": 1}, headers=admin)
     assert res.status_code == 200, res.text
-    assert search(client, "orchard") == ["Paper Orchard"]
-    assert search(client, "glass") == []
+    assert search(client, "toy") == ["Toy Story"]
+    assert search(client, "star") == []
 
     assert client.delete(url, headers=admin).status_code == 204
-    assert search(client, "orchard") == []
+    assert search(client, "toy") == []
 
 
 def test_a_missing_index_is_rebuilt_from_mongodb(client, es, catalogue):
@@ -186,7 +186,7 @@ def test_a_search_waits_for_a_build_in_progress(client, es, catalogue, monkeypat
 
 def test_an_older_save_never_overwrites_a_newer_one(client, es, catalogue):
     """Two saves of one movie can reach Elasticsearch out of order; the movie's version decides."""
-    movie_id = catalogue["Broken River"]["id"]
+    movie_id = catalogue["Howl's Moving Castle"]["id"]
 
     async def put(title: str, version: int) -> None:
         mongo = AsyncMongoClient(settings.mongo_url, tz_aware=True)
