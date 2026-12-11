@@ -235,7 +235,11 @@ ClickHouse batches them and a request never waits for analytics.
 
 ### Elasticsearch
 
-One index, `movies`, with one document per movie (`_id` is the MongoDB id):
+One index, reached through the alias `movies`, with one document per movie (`_id` is the MongoDB id).
+A build fills a new index (`movies-<random>`) from MongoDB and only then moves the alias to it,
+in one step that also deletes the old index. So searches never see a half-filled index: a build
+that fails, times out or is stopped leaves the alias where it was, or missing, and the next call
+builds again. In each API process, calls wait for a build in progress rather than search during it.
 
 | Field | Type | |
 |---|---|---|

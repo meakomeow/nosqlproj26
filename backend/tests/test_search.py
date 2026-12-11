@@ -1,6 +1,7 @@
 """Step 13: full-text movie search in Elasticsearch (FR13)."""
 
 import asyncio
+from collections.abc import Awaitable, Callable
 from dataclasses import replace
 
 import pytest
@@ -27,11 +28,30 @@ def es():
     client.close()
 
 
+def drop_indexes(es) -> None:
+    """Delete the alias and every index made for it. Elasticsearch won't delete by alias or wildcard."""
+    names = list(es.indices.get(index=f"{INDEX}*"))
+    if names:
+        es.indices.delete(index=",".join(names))
+
+
 @pytest.fixture(autouse=True)
 def empty_index(es):
     """Every test starts without the index, so the API creates it from the (empty) test database."""
-    es.indices.delete(index=INDEX, ignore_unavailable=True)
+    drop_indexes(es)
     movie_search._ready.discard(INDEX)
+
+
+def search_index() -> tuple[MovieSearchIndex, Callable[[], Awaitable[None]]]:
+    """An index object with its own clients, for calling it directly; await the second value to close them."""
+    mongo = AsyncMongoClient(settings.mongo_url, tz_aware=True)
+    es_client = AsyncElasticsearch(settings.elasticsearch_url)
+
+    async def close() -> None:
+        await es_client.close()
+        await mongo.close()
+
+    return MovieSearchIndex(es_client, INDEX, MovieRepository(mongo[settings.mongo_db])), close
 
 
 def search(client, q: str, **params) -> list[str]:
@@ -94,9 +114,74 @@ def test_saving_a_movie_updates_the_index(client, admin, catalogue):
 
 def test_a_missing_index_is_rebuilt_from_mongodb(client, es, catalogue):
     assert search(client, "dune") == ["Dune: Part Two"]
-    es.indices.delete(index=INDEX)  # wiped while the API runs
+    drop_indexes(es)  # wiped while the API runs
     assert search(client, "dune") == ["Dune: Part Two"]
     assert es.count(index=INDEX)["count"] == 4
+
+
+def test_an_index_left_half_filled_is_never_used(client, es, catalogue):
+    """A build that timed out or was stopped can leave an index behind. Only the alias counts:
+    without it the index is built again, and the leftover isn't searched."""
+    drop_indexes(es)
+    movie_search._ready.discard(INDEX)
+    es.indices.create(index=INDEX, settings=movie_search.SETTINGS, mappings=movie_search.MAPPINGS)  # empty
+    es.indices.create(index=f"{INDEX}-leftover", settings=movie_search.SETTINGS, mappings=movie_search.MAPPINGS)
+
+    assert search(client, "dune") == ["Dune: Part Two"]
+    assert es.indices.exists_alias(name=INDEX)
+    behind_alias = list(es.indices.get_alias(name=INDEX))
+    assert len(behind_alias) == 1 and behind_alias[0].startswith(f"{INDEX}-")
+    assert es.count(index=INDEX)["count"] == 4
+
+
+def test_a_cancelled_build_leaves_nothing_that_looks_ready(client, es, catalogue, monkeypatch):
+    drop_indexes(es)
+    movie_search._ready.discard(INDEX)
+
+    async def stopped_midway(self, *args):
+        raise asyncio.CancelledError  # as when the API shuts down during the startup fill
+
+    async def build_twice() -> int:
+        index, close = search_index()
+        try:
+            with monkeypatch.context() as patch:
+                patch.setattr(MovieSearchIndex, "fill", stopped_midway)
+                with pytest.raises(asyncio.CancelledError):
+                    await index.ensure()
+            assert INDEX not in movie_search._ready
+            assert not await index.es.indices.exists_alias(name=INDEX)
+            assert list(await index.es.indices.get(index=f"{INDEX}*")) == []  # cleaned up
+            return len(await index.search("dune", None, 10))
+        finally:
+            await close()
+
+    assert asyncio.run(build_twice()) == 1
+
+
+def test_a_search_waits_for_a_build_in_progress(client, es, catalogue, monkeypatch):
+    drop_indexes(es)
+    movie_search._ready.discard(INDEX)
+    fill = MovieSearchIndex.fill
+
+    async def slow_fill(self, *args):
+        await asyncio.sleep(0.5)
+        await fill(self, *args)
+
+    monkeypatch.setattr(MovieSearchIndex, "fill", slow_fill)
+
+    async def search_during_build() -> list[ObjectId]:
+        index, close = search_index()
+        try:
+            # Like the startup fill still running when a user's first search arrives.
+            building = asyncio.create_task(index.ensure())
+            await asyncio.sleep(0.2)  # the new index exists, but nothing is in it yet
+            found = await index.search("dune", None, 10)
+            await building
+            return found
+        finally:
+            await close()
+
+    assert asyncio.run(search_during_build()) == [ObjectId(catalogue["Dune: Part Two"]["id"])]
 
 
 def test_an_older_save_never_overwrites_a_newer_one(client, es, catalogue):
