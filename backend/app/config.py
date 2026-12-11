@@ -16,6 +16,11 @@ class Settings(BaseSettings):
     clickhouse_password: str = "cinema"
     clickhouse_db: str = "cinema"
 
+    elasticsearch_url: str = "http://localhost:9200"
+    elasticsearch_index: str = "movies"
+    # Longest wait for Elasticsearch before a search answers 503 or a movie save skips the index.
+    elasticsearch_timeout_seconds: int = 3
+
     cors_origins: list[str] = ["http://localhost:5173"]
 
     session_ttl_seconds: int = 7 * 24 * 3600

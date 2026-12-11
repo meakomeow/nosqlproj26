@@ -10,8 +10,7 @@ from pydantic import BaseModel
 from app.dependencies import Admin, Cache, Reports
 from app.domain.errors import ValidationFailed
 from app.repositories.response_cache import REPORTS
-from app.routers.cinemas import ADMIN_ERRORS
-from app.routers.schedule import CACHE_HEADER
+from app.routers.common import ADMIN_ERRORS, CACHE_HEADER, mark_cache
 from app.schemas.common import ErrorResponse, ObjectIdStr
 from app.schemas.reports import (
     AudienceReport,
@@ -49,7 +48,7 @@ async def cached[M: BaseModel](
         return (await build()).model_dump(mode="json")
 
     body, hit = await cache.get_or_build(name, build_json, scope=REPORTS)
-    response.headers["X-Cache"] = "HIT" if hit else "MISS"
+    mark_cache(response, hit)
     return model.model_validate(body)
 
 

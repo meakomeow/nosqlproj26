@@ -5,10 +5,9 @@ from fastapi import APIRouter, Query, Response, status
 from app.dependencies import Cache, CurrentUser, Reviews
 from app.repositories.base import parse_object_id
 from app.repositories.response_cache import rating_scope
-from app.routers.schedule import CACHE_HEADER, mark_cache
+from app.routers.common import CACHE_HEADER, mark_cache
 from app.schemas.common import ErrorResponse
 from app.schemas.reviews import RatingOut, ReviewIn, ReviewOut
-from app.services.review_service import display_name
 
 router = APIRouter(tags=["reviews"])
 
@@ -26,7 +25,7 @@ router = APIRouter(tags=["reviews"])
 async def add_review(movie_id: str, body: ReviewIn, user: CurrentUser, reviews: Reviews) -> ReviewOut:
     """Review a movie you saw: one of your tickets for it was scanned at the entrance (FR9). Once per movie."""
     review = await reviews.add_review(user, parse_object_id(movie_id, "movie"), body.rating, body.text)
-    return ReviewOut.from_review(review, display_name(user))
+    return ReviewOut.from_review(review, user.display_name)
 
 
 @router.get("/movies/{movie_id}/reviews", summary="A movie's reviews", responses={404: {"model": ErrorResponse}})

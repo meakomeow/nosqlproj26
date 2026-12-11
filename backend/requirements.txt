@@ -3,6 +3,7 @@ fastapi[standard]==0.166.0
 pymongo==4.20.2
 redis==8.2.0
 clickhouse-connect[async]==1.14.0
+elasticsearch[async]==9.2.1
 pydantic-settings==2.16.4
 argon2-cffi==25.1.0
 # Time zone data for Windows, which has none built in.

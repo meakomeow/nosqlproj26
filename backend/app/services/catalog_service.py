@@ -1,16 +1,20 @@
+import logging
 from dataclasses import replace
 from datetime import UTC, datetime
 
 from bson import ObjectId
 
 from app.domain.catalog import Cinema, Format, Hall, Movie, Row
-from app.domain.errors import Conflict
+from app.domain.errors import Conflict, ServiceUnavailable
 from app.domain.screening import ScreeningStatus
 from app.repositories.cinema_repository import CinemaRepository
 from app.repositories.hall_repository import HallRepository
 from app.repositories.movie_repository import MovieRepository
+from app.repositories.movie_search import MovieSearchIndex, is_search_down
 from app.repositories.response_cache import ResponseCache
 from app.repositories.screening_repository import ScreeningRepository
+
+log = logging.getLogger(__name__)
 
 
 class CatalogService:
@@ -22,6 +26,9 @@ class CatalogService:
     Deleting refuses while something still refers to the document (a cinema's halls, a hall's or
     movie's screenings). That check and the delete are two steps, so a screening added in between
     could be left behind; admins rarely delete, so this is accepted rather than locked against.
+
+    Saving a movie also updates the search index (FR13). The index is optional: if Elasticsearch is
+    down the save still succeeds, and ``python -m scripts.reindex`` brings the index up to date.
     """
 
     def __init__(
@@ -31,12 +38,14 @@ class CatalogService:
         movies: MovieRepository,
         screenings: ScreeningRepository,
         cache: ResponseCache,
+        search: MovieSearchIndex | None = None,
     ) -> None:
         self.cinemas = cinemas
         self.halls = halls
         self.movies = movies
         self.screenings = screenings
         self.cache = cache
+        self.search = search
 
     # Cinemas
 
@@ -125,9 +134,36 @@ class CatalogService:
     async def get_movie(self, movie_id: ObjectId) -> Movie:
         return await self.movies.get(movie_id)
 
+    async def search_movies(self, text: str, genre: str | None = None, limit: int = 10) -> list[Movie]:
+        """Movies matching ``text``, best first. Elasticsearch finds them, MongoDB has their details."""
+        if self.search is None:
+            raise ServiceUnavailable("Search isn't set up", code="search_unavailable")
+        try:
+            ids = await self.search.search(text, genre, limit)
+        except Exception as exc:
+            if is_search_down(exc):
+                raise ServiceUnavailable("Search isn't reachable; try again shortly", code="search_unavailable") from exc
+            raise
+        found = await self.movies.find_by_ids(set(ids))
+        # A movie deleted a moment ago can still be in the index; skip it.
+        return [found[id_] for id_ in ids if id_ in found]
+
+    async def _update_index(self, movie: Movie | None = None, deleted: ObjectId | None = None) -> None:
+        if self.search is None:
+            return
+        try:
+            if movie is not None:
+                await self.search.put(movie)
+            elif deleted is not None:
+                await self.search.remove(deleted)
+        except Exception:
+            # MongoDB has the change; only search is behind until the next reindex.
+            log.warning("Couldn't update the search index; run scripts.reindex once it's back", exc_info=True)
+
     async def create_movie(self, movie: Movie) -> Movie:
         await self.movies.insert(movie)
         await self.cache.clear()
+        await self._update_index(movie)
         return movie
 
     async def update_movie(self, movie: Movie, read_version: int) -> Movie:
@@ -135,6 +171,7 @@ class CatalogService:
         # computed when they were scheduled.
         updated = await self.movies.update(movie, read_version)
         await self.cache.clear()
+        await self._update_index(updated)
         return updated
 
     async def delete_movie(self, movie_id: ObjectId) -> None:
@@ -142,3 +179,4 @@ class CatalogService:
             raise Conflict("The movie has screenings", code="movie_has_screenings")
         await self.movies.delete(movie_id)
         await self.cache.clear()
+        await self._update_index(deleted=movie_id)

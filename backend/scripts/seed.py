@@ -26,6 +26,7 @@ from decimal import Decimal
 from zoneinfo import ZoneInfo
 
 import clickhouse_connect
+from elasticsearch import AsyncElasticsearch
 from argon2 import PasswordHasher
 from bson import ObjectId
 from pymongo import AsyncMongoClient
@@ -44,6 +45,8 @@ from app.repositories.cinema_repository import CinemaRepository
 from app.repositories.event_store import EventStore, init_clickhouse
 from app.repositories.hall_repository import HallRepository
 from app.repositories.movie_repository import MovieRepository
+from app.repositories.movie_search import MovieSearchIndex
+from app.repositories.movie_search import client_options as search_options
 from app.repositories.order_repository import OrderRepository
 from app.repositories.promo_code_repository import PromoCodeRepository
 from app.repositories.review_repository import ReviewRepository
@@ -421,6 +424,19 @@ async def write(plan: Plan, db, events: EventStore) -> None:
     print(f"  events: {len(plan.events)}")
 
 
+async def rebuild_search_index(db) -> None:
+    """Index the new movies (and drop the old ones). Search is optional, so a failure only warns."""
+    es = AsyncElasticsearch(**search_options(settings))
+    try:
+        count = await MovieSearchIndex(es, settings.elasticsearch_index, MovieRepository(db)).rebuild()
+        print(f"  search index: {count}")
+    except Exception as exc:
+        print(f"  search index: skipped, Elasticsearch isn't reachable ({type(exc).__name__}); "
+              "run python -m scripts.reindex once it's up")
+    finally:
+        await es.close()
+
+
 async def main(reset: bool, users: int, days_back: int, days_ahead: int) -> None:
     mongo = AsyncMongoClient(settings.mongo_url, tz_aware=True)
     db = mongo[settings.mongo_db]
@@ -470,6 +486,7 @@ async def main(reset: bool, users: int, days_back: int, days_ahead: int) -> None
 
         print("Writing...")
         await write(plan, db, events)
+        await rebuild_search_index(db)
 
         if settings.dev_admin_email and settings.dev_admin_password:
             auth = AuthService(UserRepository(db), SessionStore(redis, settings.session_ttl_seconds))

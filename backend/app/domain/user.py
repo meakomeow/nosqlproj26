@@ -26,5 +26,7 @@ class User:
     def has_role(self, *roles: Role) -> bool:
         return self.role in roles
 
-    def age(self, today: datetime) -> int:
-        return today.year - self.birth_year
+    @property
+    def display_name(self) -> str:
+        """First name and the surname's initial, so reviews don't show full names: "Jonas J."."""
+        return f"{self.name} {self.surname[0]}."

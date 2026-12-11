@@ -119,5 +119,8 @@ class Order:
             discount_percent=discount,
         )
 
+    def ticket(self, code: str) -> Ticket:
+        return next(t for t in self.tickets if t.code == code)
+
     def refund_deadline(self) -> datetime:
         return self.screening_starts_at - REFUND_DEADLINE

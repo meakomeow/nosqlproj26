@@ -1,0 +1,144 @@
+"""Step 13: full-text movie search in Elasticsearch (FR13)."""
+
+import asyncio
+from dataclasses import replace
+
+import pytest
+from bson import ObjectId
+from elasticsearch import AsyncElasticsearch, Elasticsearch
+from pymongo import AsyncMongoClient
+
+from app.config import settings
+from app.dependencies import get_movie_search
+from app.main import app
+from app.repositories import movie_search
+from app.repositories.movie_repository import MovieRepository
+from app.repositories.movie_search import MovieSearchIndex
+from scripts.reindex import main as reindex
+from tests.test_catalog import MOVIE, create_movie
+
+INDEX = settings.elasticsearch_index
+
+
+@pytest.fixture
+def es():
+    client = Elasticsearch(settings.elasticsearch_url)
+    yield client
+    client.close()
+
+
+@pytest.fixture(autouse=True)
+def empty_index(es):
+    """Every test starts without the index, so the API creates it from the (empty) test database."""
+    es.indices.delete(index=INDEX, ignore_unavailable=True)
+    movie_search._ready.discard(INDEX)
+
+
+def search(client, q: str, **params) -> list[str]:
+    res = client.get("/movies/search", params={"q": q, **params})
+    assert res.status_code == 200, res.text
+    return [m["title"] for m in res.json()]
+
+
+@pytest.fixture
+def catalogue(client, admin) -> dict[str, dict]:
+    movies = [
+        MOVIE,
+        MOVIE | {"title": "Broken River", "genres": ["drama"], "description": "Two brothers and a flood.",
+                 "cast": [{"name": "Ona Žukauskas", "character": "Rita"}], "directors": ["Tomas Savickas"]},
+        MOVIE | {"title": "Glass Horizon", "genres": ["romance", "sci-fi"], "description": "Love on a space station.",
+                 "cast": [], "directors": ["Ieva Kazlauskas"]},
+        MOVIE | {"title": "Midnight Harbour", "genres": ["documentary"], "description": "A river port at night.",
+                 "cast": [], "directors": ["Tomas Jankauskas"]},
+    ]
+    return {m["title"]: create_movie(client, admin, **m) for m in movies}
+
+
+def test_finds_movies_despite_typos_and_unfinished_words(client, catalogue):
+    assert search(client, "brokn rivr") == ["Broken River"]  # a typo in each word
+    assert search(client, "harbor") == ["Midnight Harbour"]
+    assert search(client, "glass hor") == ["Glass Horizon"]  # the last word is still being typed
+    assert search(client, "BROKEN") == ["Broken River"]
+    assert search(client, "zukauskas") == ["Broken River"]  # the cast, without the accent
+    assert search(client, "chalamet") == ["Dune: Part Two"]
+    assert search(client, "fremen") == ["Dune: Part Two"]  # a word from the description
+    assert search(client, "savickas drama") == ["Broken River"]  # a director and a genre
+    assert search(client, "savickas romance") == []  # every word has to match
+    assert search(client, "   ") == []
+
+
+def test_title_matches_rank_first_and_genre_filters(client, catalogue):
+    # "river" is in one title and in another movie's description.
+    assert search(client, "river") == ["Broken River", "Midnight Harbour"]
+    assert search(client, "river", genre="documentary") == ["Midnight Harbour"]
+    assert len(search(client, "sci")) == 2
+    assert len(search(client, "sci", limit=1)) == 1
+
+
+def test_results_are_full_movies_from_mongodb(client, catalogue):
+    res = client.get("/movies/search", params={"q": "dune"})
+    assert res.json() == [catalogue["Dune: Part Two"]]
+
+
+def test_saving_a_movie_updates_the_index(client, admin, catalogue):
+    movie = catalogue["Glass Horizon"]
+    url = f"/admin/movies/{movie['id']}"
+    res = client.put(url, json=MOVIE | {"title": "Paper Orchard", "genres": ["family"], "version": 1}, headers=admin)
+    assert res.status_code == 200, res.text
+    assert search(client, "orchard") == ["Paper Orchard"]
+    assert search(client, "glass") == []
+
+    assert client.delete(url, headers=admin).status_code == 204
+    assert search(client, "orchard") == []
+
+
+def test_a_missing_index_is_rebuilt_from_mongodb(client, es, catalogue):
+    assert search(client, "dune") == ["Dune: Part Two"]
+    es.indices.delete(index=INDEX)  # wiped while the API runs
+    assert search(client, "dune") == ["Dune: Part Two"]
+    assert es.count(index=INDEX)["count"] == 4
+
+
+def test_an_older_save_never_overwrites_a_newer_one(client, es, catalogue):
+    """Two saves of one movie can reach Elasticsearch out of order; the movie's version decides."""
+    movie_id = catalogue["Broken River"]["id"]
+
+    async def put(title: str, version: int) -> None:
+        mongo = AsyncMongoClient(settings.mongo_url, tz_aware=True)
+        async with AsyncElasticsearch(settings.elasticsearch_url) as es_client:
+            index = MovieSearchIndex(es_client, INDEX, MovieRepository(mongo[settings.mongo_db]))
+            movie = await index.movies.get(ObjectId(movie_id))
+            await index.put(replace(movie, title=title, version=version))
+        await mongo.close()
+
+    asyncio.run(put("Version Three", 3))
+    asyncio.run(put("Version Two", 2))  # arrives late
+    assert es.get(index=INDEX, id=movie_id)["_source"]["title"] == "Version Three"
+
+
+def test_search_down_is_503_but_saving_a_movie_still_works(client, admin):
+    async def broken():
+        unreachable = AsyncElasticsearch("http://127.0.0.1:1", max_retries=0, request_timeout=1)
+        yield MovieSearchIndex(unreachable, "movies_unreachable", MovieRepository(app.state.dbs.mongo))
+        await unreachable.close()
+
+    assert search(client, "dune") == []  # the (empty) index exists before Elasticsearch "goes down"
+    app.dependency_overrides[get_movie_search] = broken
+    try:
+        res = client.get("/movies/search", params={"q": "dune"})
+        assert res.status_code == 503
+        assert res.json()["error"]["code"] == "search_unavailable"
+        assert client.post("/admin/movies", json=MOVIE, headers=admin).status_code == 201
+    finally:
+        app.dependency_overrides.pop(get_movie_search)
+    # Back up: the movie saved meanwhile is in MongoDB but not in the index, until a reindex.
+    assert search(client, "dune") == []
+
+    asyncio.run(reindex())
+    assert search(client, "dune") == ["Dune: Part Two"]
+
+
+def test_query_is_required_and_limited(client):
+    assert client.get("/movies/search").status_code == 422
+    assert client.get("/movies/search", params={"q": "x" * 101}).status_code == 422
+    assert client.get("/movies/search", params={"q": "dune", "limit": 51}).status_code == 422

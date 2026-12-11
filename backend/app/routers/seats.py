@@ -2,12 +2,11 @@ from fastapi import APIRouter, status
 
 from app.dependencies import CurrentUser, OptionalUser, Seats
 from app.repositories.base import parse_object_id
+from app.routers.common import LOGGED_IN
 from app.schemas.common import ErrorResponse
 from app.schemas.orders import HoldOut, HoldRequest, SeatId, SeatMapOut
 
 router = APIRouter(tags=["seats"])
-
-LOGGED_IN = {401: {"model": ErrorResponse}, 404: {"model": ErrorResponse}}
 
 
 @router.get(

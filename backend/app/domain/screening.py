@@ -15,7 +15,7 @@ from enum import StrEnum
 from bson import ObjectId
 
 from app.domain.catalog import Format, Hall, Movie, SeatType
-from app.domain.errors import ValidationFailed
+from app.domain.errors import Conflict, ValidationFailed
 
 SLOT = timedelta(minutes=15)
 CLEANING = timedelta(minutes=15)
@@ -102,3 +102,10 @@ class Screening:
 
     def has_started(self, now: datetime) -> bool:
         return self.starts_at <= now
+
+    def ensure_on_sale(self, now: datetime) -> None:
+        """Seats can be held and bought only while the screening is scheduled and hasn't started."""
+        if self.status is ScreeningStatus.CANCELLED:
+            raise Conflict("The screening is cancelled", code="screening_cancelled")
+        if self.has_started(now):
+            raise Conflict("The screening has already started", code="screening_started")

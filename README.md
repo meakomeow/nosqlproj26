@@ -10,9 +10,9 @@ A cinema chain booking system for the NoSQL course.
 
 | Part | Stack |
 |---|---|
-| `backend/` | Python 3.12, FastAPI, MongoDB (PyMongo async), Redis, ClickHouse |
+| `backend/` | Python 3.12, FastAPI, MongoDB (PyMongo async), Redis, ClickHouse, Elasticsearch |
 | `frontend/` | React + TypeScript + Vite |
-| `docker-compose.yml` | MongoDB, Redis, ClickHouse, backend and frontend |
+| `docker-compose.yml` | MongoDB, Redis, ClickHouse, Elasticsearch, backend and frontend |
 
 ## Running
 
@@ -49,7 +49,7 @@ Open http://localhost:5173 and log in with a demo account.
 
 | Who | Pages |
 |---|---|
-| Anyone | Schedule by day and cinema, movie pages with ratings and reviews, seat maps |
+| Anyone | Schedule by day and cinema, movie search, movie pages with ratings and reviews, seat maps |
 | Customer | Hold seats and buy with a promo code, My orders (QR tickets, refunds), reviews, watchlist, data download |
 | Staff | Scan tickets: choose today's screening, type or paste the code under a ticket's QR code |
 | Admin (`admin@example.com` / `admin12345`) | Reports: sales, occupancy, popular movies and genres, funnel, seat types, audience, registrations |
@@ -66,7 +66,7 @@ With the containers running:
 docker compose exec backend pytest
 ```
 
-Tests use their own MongoDB database (`cinema_test`) and Redis database (15), so they don't touch your data.
+Tests use their own MongoDB database (`cinema_test`), Redis database (15), ClickHouse database (`cinema_test`) and Elasticsearch index (`movies_test`), so they don't touch your data.
 
 Frontend type check and lint: `docker compose exec frontend sh -c "npx tsc -b && npm run lint"`.
 
@@ -77,6 +77,16 @@ After changing an endpoint, update the exported spec (a test checks that every e
 ```sh
 docker compose exec -T backend python -m scripts.export_openapi > docs/openapi.json
 ```
+
+### Search index
+
+Saving a movie updates the Elasticsearch index, and an index that's missing is built from MongoDB on the first search. If a movie was saved while Elasticsearch was down, rebuild the index:
+
+```sh
+docker compose exec backend python -m scripts.reindex
+```
+
+Elasticsearch takes about 30 seconds to start; the rest of the API doesn't wait for it.
 
 ### Race test (for the demo)
 
@@ -106,7 +116,7 @@ Creates a fresh screening and has 50 users go for the same seat at once: 50 para
 
 ## Running without Docker for the backend (optional)
 
-Start only the databases with `docker compose up -d mongo redis clickhouse`, then:
+Start only the databases with `docker compose up -d mongo redis clickhouse elasticsearch`, then:
 
 ```sh
 cd backend

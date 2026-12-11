@@ -4,12 +4,10 @@ from fastapi import APIRouter, status
 from app.dependencies import Admin, Catalog
 from app.repositories.base import parse_object_id
 from app.schemas.catalog import CinemaIn, CinemaOut, CinemaUpdate, HallIn, HallOut, HallUpdate
+from app.routers.common import ADMIN_ERRORS, VERSION_CONFLICT
 from app.schemas.common import ErrorResponse
 
 router = APIRouter(tags=["cinemas"])
-
-ADMIN_ERRORS = {401: {"model": ErrorResponse}, 403: {"model": ErrorResponse}, 404: {"model": ErrorResponse}}
-VERSION_CONFLICT = {409: {"model": ErrorResponse, "description": "Someone changed it since you read it (`version_conflict`)"}}
 
 
 # Public

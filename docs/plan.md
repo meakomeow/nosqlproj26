@@ -13,11 +13,11 @@ The plan splits the work into steps. Each step is one branch and one pull reques
 
 ```
 backend/app/
-├── main.py, config.py
-├── db/            # clients.py, init_db.py (validators, indexes, ClickHouse tables)
-├── domain/        # entities, value objects (SeatId, Money, TimeSlot), domain errors
-├── repositories/  # one class per MongoDB collection, plus Redis and ClickHouse helpers
-├── services/      # business logic: auth, schedule, booking, reviews, reports
+├── main.py, config.py, dependencies.py (wiring), errors.py (error responses)
+├── db/            # clients.py, collections.py (MongoDB validators and indexes), init_db.py
+├── domain/        # entities with their rules (Screening, Hall, Order, ...) and domain errors
+├── repositories/  # one class per MongoDB collection, plus Redis, ClickHouse and Elasticsearch stores
+├── services/      # business logic: auth, catalogue, schedule, seats, orders, tickets, reviews, reports
 ├── schemas/       # Pydantic request and response models
 └── routers/       # FastAPI endpoints, one module per area
 ```
@@ -134,10 +134,15 @@ Admin data entry can stay in Swagger (`/docs`).
 
 **Done when:** the presentation fits in 10 minutes and the demo runs from a clean `docker compose up`.
 
-### Step 13 (later). Search (FR13)
+### Step 13. Search (FR13) (done)
 
-- Add Elasticsearch to Docker Compose, a `movies` index, and a search endpoint with typo tolerance.
-- The movie service updates the index whenever it saves a movie. A script rebuilds the index from MongoDB.
+- Elasticsearch in Docker Compose (one node, no security, like the other local databases) and a `movies` index with an accent-folding analyzer.
+- `GET /movies/search?q=`: every word has to match some field, with up to 1 typo in words of 4–7 letters and 2 in longer ones; the last word may be unfinished. Title matches rank first. Elasticsearch returns ids; the movies themselves are read from MongoDB, so results are never out of date.
+- Saving or deleting a movie updates the index. Each document carries the movie's `version` as an external version, so an older save that arrives late can't overwrite a newer one.
+- Search is optional, like analytics: if Elasticsearch is down, search answers 503 and movie saves still succeed. A missing index is created and filled from MongoDB on first use; `scripts/reindex.py` rebuilds it, and the seed script calls it.
+- Frontend: a Search page that updates while typing.
+
+**Done when:** tests cover typos, unfinished words, ranking, index updates on save and delete, an out-of-order save, a wiped index and Elasticsearch being down.
 
 ## Order and split
 
@@ -155,6 +160,6 @@ Admin data entry can stay in Swagger (`/docs`).
 | 10. Seed data | 6, 9 | B |
 | 11. Frontend | API of each area as it lands | A and B |
 | 12. API docs and presentation | 11 | together |
-| 13. Search | 3 | whoever is free |
+| 13. Search | 3 | A |
 
 A owns the booking path (users, holds, orders, scanning). B owns the catalogue, schedule, analytics and seed data. Steps 2 and 3 can run in parallel right after step 1.

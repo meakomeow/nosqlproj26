@@ -1,6 +1,7 @@
-"""Test setup: a separate MongoDB database and Redis database, emptied before every test.
+"""Test setup: separate MongoDB and Redis databases, emptied before every test, a separate
+ClickHouse database and a separate Elasticsearch index.
 
-The tests need MongoDB and Redis running, which ``docker compose up`` provides.
+The tests need the databases running, which ``docker compose up`` provides.
 Run them with: docker compose exec backend pytest
 """
 
@@ -11,6 +12,7 @@ import re
 os.environ["MONGO_DB"] = "cinema_test"
 os.environ["REDIS_URL"] = re.sub(r"/\d+$", "", os.environ.get("REDIS_URL", "redis://localhost:6379/0")) + "/15"
 os.environ["CLICKHOUSE_DB"] = "cinema_test"
+os.environ["ELASTICSEARCH_INDEX"] = "movies_test"
 os.environ["DEV_ADMIN_EMAIL"] = "admin@example.org"
 os.environ["DEV_ADMIN_PASSWORD"] = "admin-password"
 
