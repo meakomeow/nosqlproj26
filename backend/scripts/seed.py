@@ -8,6 +8,9 @@ Creates 3 cinemas with 8 halls, 30 well-known movies that all open today, a week
 matching analytics events in ClickHouse. With --days-back N the movies open N days earlier and
 the past screenings get sold tickets and reviews, so the reports have history.
 
+Sales are kept small (--sales 0.01: 1 % of a realistic cinema's, a few hundred euros a week), so a
+ticket bought during the demo visibly moves the reports. --sales 1 gives the full volume.
+
 Documents are built with the domain classes and saved through the repositories' ``to_document``,
 so they pass the same MongoDB validators as the API's own writes. The data is random but the
 same on every run (fixed seed).
@@ -202,6 +205,7 @@ class Plan:
     promo_codes: list[PromoCode] = field(default_factory=list)
     events: list[Event] = field(default_factory=list)
     popularity: dict[ObjectId, float] = field(default_factory=dict)  # movie id -> 0..1
+    sales: float = 1.0  # share of a realistic cinema's ticket sales to create
     quality: dict[ObjectId, float] = field(default_factory=dict)  # movie id -> average rating it tends to get
 
 
@@ -371,13 +375,13 @@ def build_orders(plan: Plan, now: datetime, promo: PromoCode) -> None:
         fields = screening_fields(s)
         plan.events.append(Event(type=EventType.SCREENING_SCHEDULED, time=s.starts_at - timedelta(days=14), **fields))
         # Upcoming screenings have sold only part of what they will.
-        sold_share = demand(plan, s)
+        sold_share = demand(plan, s) * plan.sales
         if s.starts_at > now:
             days_left = (s.starts_at - now).total_seconds() / 86400
             sold_share *= max(0.05, 1 - days_left / 10)
         free = list(hall.seats().items())
         rng.shuffle(free)
-        to_sell = int(len(free) * sold_share)
+        to_sell = int(len(free) * sold_share + rng.random())  # rounded at random, so small shares still sell some
         sale_window_start = max(s.starts_at - timedelta(days=10), now - timedelta(days=200))
         sale_window_end = min(s.starts_at - timedelta(minutes=10), now)
         while to_sell > 0 and free:
@@ -550,7 +554,7 @@ async def rebuild_search_index(db) -> None:
         await es.close()
 
 
-async def main(reset: bool, users: int, days_back: int, days_ahead: int) -> None:
+async def main(reset: bool, users: int, days_back: int, days_ahead: int, sales: float = 0.01) -> None:
     mongo = AsyncMongoClient(settings.mongo_url, tz_aware=True)
     db = mongo[settings.mongo_db]
     redis = Redis.from_url(settings.redis_url, decode_responses=True)
@@ -576,7 +580,7 @@ async def main(reset: bool, users: int, days_back: int, days_ahead: int) -> None
         first_day, last_day = today - timedelta(days=days_back), today + timedelta(days=days_ahead)
         password_hash = PasswordHasher().hash(DEMO_PASSWORD)
 
-        plan = Plan()
+        plan = Plan(sales=sales)
         print("Building demo data...")
         build_catalogue(plan, first_day)
         build_screenings(plan, first_day, last_day)
@@ -617,7 +621,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Fill the database with demo data.")
     parser.add_argument("--reset", action="store_true", help="delete all existing data first")
     parser.add_argument("--users", type=int, default=300, help="how many customers (default 300)")
+    parser.add_argument("--sales", type=float, default=0.01, help="share of a realistic cinema's ticket sales (default 0.01)")
     parser.add_argument("--days-back", type=int, default=0, help="days of past screenings and orders (default 0)")
     parser.add_argument("--days-ahead", type=int, default=6, help="days of screenings after today (default 6)")
     args = parser.parse_args()
-    asyncio.run(main(args.reset, args.users, args.days_back, args.days_ahead))
+    asyncio.run(main(args.reset, args.users, args.days_back, args.days_ahead, args.sales))
