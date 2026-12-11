@@ -16,6 +16,7 @@ from app.services.event_recorder import EventRecorder
 from tests.test_catalog import create_movie
 from tests.test_orders import hold_and_buy
 from tests.test_seats import hold, show  # noqa: F401  (show is a fixture)
+from tests.test_tickets import open_doors
 
 TZ = ZoneInfo("Europe/Vilnius")
 
@@ -35,11 +36,12 @@ def events(clickhouse, event_type: str, count: int = 1, timeout: float = 5) -> l
         time.sleep(0.1)
 
 
-def test_user_actions_are_recorded_as_events(client, show, clickhouse):
+def test_user_actions_are_recorded_as_events(client, show, clickhouse, mongo_db):
     client.get(f"/movies/{show['movie']['id']}/page", headers=show["ona"])
     order = hold_and_buy(client, show, ["A-1", "B-2"])
     assert client.post(f"/orders/{order['id']}/refund", headers=show["ona"]).status_code == 200
     second = hold_and_buy(client, show, ["A-3"])
+    open_doors(mongo_db, second)
     scan = client.post(
         f"/staff/screenings/{show['id']}/scan", json={"code": second["tickets"][0]["code"]}, headers=show["admin"]
     )
@@ -197,7 +199,7 @@ def test_conversion_funnel(client, show, clickhouse):
 def test_ticket_prices_and_seat_mix(client, show, clickhouse):
     known = seed_events(client, show, clickhouse)
     body = report(client, show, "ticket-prices", **known["range"])
-    assert (body["tickets"], body["average_price"]) == (10, "9.00")  # 90.00 for 10 tickets bought
+    assert (body["orders"], body["tickets"], body["average_order_total"]) == (3, 10, "30.00")  # 90.00 in 3 orders
     assert [(s["seat_type"], s["tickets"], s["percent"]) for s in body["seat_types"]] == [
         ("standard", 9, 90.0),
         ("vip", 1, 10.0),

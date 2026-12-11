@@ -24,7 +24,7 @@ Each entity is one collection. Data that is always read together with its parent
 - **halls**: cinema, name, supported formats, seat layout (embedded: rows, seats, seat type `standard`, `vip` or `wheelchair`)
 - **movies**: title, description, genres, duration, age rating, release date, languages, poster, cast and directors (embedded)
 - **screenings**: movie, hall, start and end time, format (`2D`, `3D`, `IMAX`), language and subtitles, price per seat type, status (`scheduled`, `cancelled`), time slots (see "Conflicting data")
-- **orders**: user, screening, screening start (copied, for the refund deadline), promo code, discount, total, status (`paid`, `refunded`), created at, tickets (embedded: seat, seat type, price, QR code, scanned at)
+- **orders**: user, screening, screening start (copied, for the refund deadline and when scanning opens), promo code, discount, total, status (`paid`, `refunded`), created at, tickets (embedded: seat, seat type, price, QR code, scanned at)
 - **promo_codes**: code, discount %, valid period, usage limit, times used
 - **reviews**: user, movie, rating 1–10, text, created at
 
@@ -37,7 +37,7 @@ Each entity is one collection. Data that is always read together with its parent
 - **FR5.** Choosing a seat holds it for 10 minutes with a Redis lock that has an expiry (`SET NX EX`). Seats held by others or sold show as unavailable. A seat can never be sold twice, even if Redis loses the hold.
 - **FR6.** At checkout, users buy their held seats (up to 8 per order) and can apply a promo code. Payment is simulated, so a successful checkout creates a paid order. Each ticket gets a QR code.
 - **FR7.** Users can cancel an order and get a refund up to 2 hours before the screening. The seats become free again.
-- **FR8.** Staff scan tickets at the entrance. A ticket can be scanned only once, and only for its own screening.
+- **FR8.** Staff scan tickets at the entrance. A ticket can be scanned only once, only for its own screening, and only from 2 hours before it starts, when refunds close, so a ticket that was let in can't be refunded.
 - **FR9.** Users who attended a screening of a movie can review it, once per movie. Each movie's average rating is cached in Redis.
 - **FR10.** Users can keep a watchlist of movies.
 - **FR11.** Users can download an archive of their data: profile, orders with tickets, reviews and watchlist.
@@ -46,7 +46,7 @@ Each entity is one collection. Data that is always read together with its parent
   - occupancy (% of seats sold) by screening, hall, weekday and time of day
   - most popular movies and genres
   - a conversion funnel: movie view → seat hold → purchase, including the share of holds that never became a purchase
-  - average ticket price and the mix of seat types sold
+  - average order total and the mix of seat types sold
   - audience by age group and genre
   - new user registrations by period
 
@@ -63,7 +63,7 @@ Every rule that two users could break at the same time is enforced by MongoDB it
 | A refunded seat is bought again | Refunding sets `status: "refunded"`, which takes the order out of the partial index, so its seats are free | — |
 | Two screenings overlap in one hall | Each screening stores the 15-minute slots it occupies (start to end plus cleaning). Unique index `{hall_id, slots}`, partial on `status: "scheduled"`, rejects a second screening on any taken slot. Cancelling a screening frees its slots. | 409 |
 | Promo code used past its limit | `updateOne({code, used: {$lt: limit}, valid period}, {$inc: {used: 1}})`. If the order insert then fails, the use is given back with `$inc: {used: -1}`. | 409 |
-| A ticket is scanned twice | `updateOne` that matches the ticket only while `scanned_at` is empty and the screening is the staff member's current one, then sets `tickets.$.scanned_at` | 409 |
+| A ticket is scanned twice | `updateOne` that matches the ticket only while `scanned_at` is empty, the screening is the staff member's current one and it starts within 2 hours, then sets `tickets.$.scanned_at` | 409 |
 | A refund races the 2-hour deadline or a second refund | The order keeps a copy of the screening start. `updateOne({_id, status: "paid", screening_starts_at: {$gt: now + 2h}}, {$set: {status: "refunded"}})` | 409 |
 | Two reviews of one movie by one user | Unique index `{user_id, movie_id}` on reviews | 409 |
 | Two accounts with one email | Unique index on `email`, case-insensitive collation | 409 |

@@ -274,13 +274,13 @@ class ReportService:
             abandoned_percent=_percent(abandoned, holds["holds"]),
         )
 
-    # 5. Average ticket price and the mix of seat types sold
+    # 5. Average order total and the mix of seat types sold
 
     async def ticket_prices(self, date_from: date, date_to: date) -> TicketPriceReport:
         params = self._bounds(date_from, date_to)
         [totals] = await self._rows(
             f"""
-            SELECT toInt64(sum(tickets)) AS tickets, sum(amount) AS revenue
+            SELECT toInt64(count()) AS orders, toInt64(sum(tickets)) AS tickets, sum(amount) AS revenue
             FROM events WHERE event_type = 'purchase' AND {IN_TIME_RANGE}
             """,
             params,
@@ -293,12 +293,14 @@ class ReportService:
             """,
             params,
         )
-        tickets = totals["tickets"]
-        average = (Decimal(totals["revenue"]) / tickets).quantize(Decimal("0.01")) if tickets else None
+        # Each order is recorded as one purchase event, so this is the average order total.
+        orders, tickets = totals["orders"], totals["tickets"]
+        average = (Decimal(totals["revenue"]) / orders).quantize(Decimal("0.01")) if orders else None
         return TicketPriceReport(
             **self._range(date_from, date_to),
+            orders=orders,
             tickets=tickets,
-            average_price=average,
+            average_order_total=average,
             seat_types=[
                 SeatTypeShare(seat_type=m["seat_type"], tickets=m["tickets"], percent=_percent(m["tickets"], tickets))
                 for m in mix

@@ -3104,7 +3104,7 @@
           "staff"
         ],
         "summary": "Scan a ticket at the entrance",
-        "description": "Scan a ticket at the entrance of the screening you're checking (FR8).\n\nOne conditional update marks the ticket scanned only if it belongs to this screening, its\norder is paid and it hasn't been scanned, so a ticket gets in once even if scanned twice at once.",
+        "description": "Scan a ticket at the entrance of the screening you're checking (FR8).\n\nOne conditional update marks the ticket scanned only if it belongs to this screening, its\norder is paid, it hasn't been scanned and the screening starts within 2 hours, so a ticket gets\nin once even if scanned twice at once. Scanning opens exactly when refunds close, so a ticket\nthat was let in can't be refunded afterwards.",
         "operationId": "scan_ticket_staff_screenings__screening_id__scan_post",
         "security": [
           {
@@ -3184,7 +3184,7 @@
             }
           },
           "409": {
-            "description": "Already scanned (`already_scanned`), for another screening (`wrong_screening`) or refunded (`ticket_refunded`)",
+            "description": "Already scanned (`already_scanned`), for another screening (`wrong_screening`), refunded (`ticket_refunded`) or more than 2 hours before the screening (`scan_too_early`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -4028,8 +4028,8 @@
         "tags": [
           "reports"
         ],
-        "summary": "Average ticket price and seat types sold",
-        "description": "Average price of a sold ticket and the mix of seat types sold.",
+        "summary": "Average order total and seat types sold",
+        "description": "Average total of an order (refunds not subtracted) and the mix of seat types sold.",
         "operationId": "ticket_prices_admin_reports_ticket_prices_get",
         "security": [
           {
@@ -7115,11 +7115,15 @@
             "type": "string",
             "title": "Timezone"
           },
+          "orders": {
+            "type": "integer",
+            "title": "Orders"
+          },
           "tickets": {
             "type": "integer",
             "title": "Tickets"
           },
-          "average_price": {
+          "average_order_total": {
             "anyOf": [
               {
                 "type": "string"
@@ -7128,7 +7132,7 @@
                 "type": "null"
               }
             ],
-            "title": "Average Price"
+            "title": "Average Order Total"
           },
           "seat_types": {
             "items": {
@@ -7143,8 +7147,9 @@
           "date_from",
           "date_to",
           "timezone",
+          "orders",
           "tickets",
-          "average_price",
+          "average_order_total",
           "seat_types"
         ],
         "title": "TicketPriceReport"

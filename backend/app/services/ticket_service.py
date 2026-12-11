@@ -50,6 +50,12 @@ class TicketService:
             )
         if order.status is OrderStatus.REFUNDED:
             return Conflict("This ticket was refunded", code="ticket_refunded")
+        if ticket.scanned_at is None:
+            return Conflict(
+                "Tickets can be scanned only from 2 hours before the screening",
+                code="scan_too_early",
+                details={"opens_at": order.refund_deadline()},
+            )
         return Conflict(
             "This ticket has already been scanned",
             code="already_scanned",

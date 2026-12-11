@@ -101,7 +101,7 @@ export function ReportsPage() {
           <div className="kpis">
             <Kpi label="Tickets sold (net)" value={totalTickets.toLocaleString('en')} />
             <Kpi label="Revenue (net)" value={euro(totalRevenue)} />
-            <Kpi label="Average ticket price" value={r.prices.average_price ? euro(r.prices.average_price) : '–'} />
+            <Kpi label="Average order total" value={r.prices.average_order_total ? euro(r.prices.average_order_total) : '–'} />
             <Kpi label="Holds never bought" value={`${r.funnel.abandoned_percent}%`} />
           </div>
 

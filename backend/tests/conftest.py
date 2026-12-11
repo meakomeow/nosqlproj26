@@ -68,6 +68,9 @@ def client(mongo_db, redis_client, clickhouse):
         # Delete documents but keep the collections, so validators and indexes stay.
         mongo_db[spec.name].delete_many({})
     redis_client.flushdb()
+    # Events are written with async inserts that ClickHouse buffers. Flush the previous test's
+    # first, or they could land after the truncate and show up in this test.
+    clickhouse.command("SYSTEM FLUSH ASYNC INSERT QUEUE")
     clickhouse.command("TRUNCATE TABLE IF EXISTS events")
     with TestClient(app) as test_client:
         yield test_client

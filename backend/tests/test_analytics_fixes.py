@@ -86,7 +86,7 @@ def test_seed_works_without_past_or_upcoming_days(client, mongo_db):
 
 def test_seeded_reviews_are_not_dated_in_the_future(client, mongo_db):
     """Films that ended in the last two days got reviews up to 48 hours later, some after "now"."""
-    asyncio.run(seed(reset=True, users=40, days_back=3, days_ahead=1))
+    asyncio.run(seed(reset=True, users=40, days_back=3, days_ahead=1, sales=1))
     finished = datetime.now(UTC)
     assert mongo_db.reviews.count_documents({}) > 0
     assert mongo_db.reviews.count_documents({"created_at": {"$gt": finished}}) == 0

@@ -10,7 +10,7 @@ REPORTS = ["sales", "occupancy", "popular", "funnel", "ticket-prices", "audience
 
 def test_seed_fills_every_report(client, mongo_db):
     # A small seed into the test databases (conftest points the settings at them).
-    asyncio.run(seed(reset=True, users=30, days_back=7, days_ahead=2))
+    asyncio.run(seed(reset=True, users=30, days_back=7, days_ahead=2, sales=1))
 
     assert mongo_db.cinemas.count_documents({}) == 3
     assert mongo_db.halls.count_documents({}) == 8

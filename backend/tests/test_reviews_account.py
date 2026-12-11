@@ -8,12 +8,13 @@ from bson import ObjectId
 from tests.test_catalog import create_movie
 from tests.test_orders import hold_and_buy
 from tests.test_seats import show  # noqa: F401  (a fixture)
-from tests.test_tickets import scan, staff  # noqa: F401  (staff is a fixture)
+from tests.test_tickets import open_doors, scan, staff  # noqa: F401  (staff is a fixture)
 
 
-def attend(client, show: dict, staff: dict, seat: str, who: str = "ona") -> dict:
+def attend(client, show: dict, staff: dict, mongo_db, seat: str, who: str = "ona") -> dict:
     """Buy a ticket and have it scanned at the entrance."""
     order = hold_and_buy(client, show, [seat], who=who)
+    open_doors(mongo_db, order)
     assert scan(client, show["id"], order["tickets"][0]["code"], staff).status_code == 200
     return order
 
@@ -25,7 +26,7 @@ def review(client, show: dict, who: str = "ona", rating: int = 8, text: str = "G
 # Reviews
 
 
-def test_only_people_who_saw_the_movie_can_review_it(client, show, staff):
+def test_only_people_who_saw_the_movie_can_review_it(client, show, staff, mongo_db):
     res = review(client, show)
     assert res.status_code == 403
     assert res.json()["error"]["code"] == "not_attended"
@@ -34,6 +35,7 @@ def test_only_people_who_saw_the_movie_can_review_it(client, show, staff):
     order = hold_and_buy(client, show, ["A-1"])
     assert review(client, show).status_code == 403
 
+    open_doors(mongo_db, order)
     scan(client, show["id"], order["tickets"][0]["code"], staff)
     res = review(client, show, rating=9, text="  Loved the sound.  ")
     assert res.status_code == 201, res.text
@@ -42,8 +44,8 @@ def test_only_people_who_saw_the_movie_can_review_it(client, show, staff):
     assert res.json()["author"] == "Ona J."
 
 
-def test_one_review_per_user_and_movie(client, show, staff):
-    attend(client, show, staff, "A-1")
+def test_one_review_per_user_and_movie(client, show, staff, mongo_db):
+    attend(client, show, staff, mongo_db, "A-1")
     assert review(client, show).status_code == 201
 
     res = review(client, show)
@@ -52,20 +54,20 @@ def test_one_review_per_user_and_movie(client, show, staff):
 
 
 def test_parallel_reviews_by_one_user_save_one(client, show, staff, mongo_db):
-    attend(client, show, staff, "A-1")
+    attend(client, show, staff, mongo_db, "A-1")
     with ThreadPoolExecutor(max_workers=8) as pool:
         codes = list(pool.map(lambda _: review(client, show).status_code, range(8)))
     assert sorted(codes) == [201] + [409] * 7
     assert mongo_db.reviews.count_documents({}) == 1
 
 
-def test_reviews_and_cached_rating(client, show, staff):
+def test_reviews_and_cached_rating(client, show, staff, mongo_db):
     movie_id = show["movie"]["id"]
     empty = client.get(f"/movies/{movie_id}/rating")
     assert empty.json() == {"movie_id": movie_id, "average": None, "count": 0}
 
-    attend(client, show, staff, "A-1", who="ona")
-    attend(client, show, staff, "A-2", who="petras")
+    attend(client, show, staff, mongo_db, "A-1", who="ona")
+    attend(client, show, staff, mongo_db, "A-2", who="petras")
     review(client, show, who="ona", rating=8)
 
     first = client.get(f"/movies/{movie_id}/rating")
@@ -140,8 +142,8 @@ def test_old_review_index_is_replaced(client, mongo_db):
     assert "movie_reviews_page" in names
 
 
-def test_invalid_reviews(client, show, staff):
-    attend(client, show, staff, "A-1")
+def test_invalid_reviews(client, show, staff, mongo_db):
+    attend(client, show, staff, mongo_db, "A-1")
     for bad in ({"rating": 0}, {"rating": 11}, {"rating": "eight"}, {"rating": 8, "text": "x" * 2001}, {"rating": 8, "user_id": "x"}):
         res = client.post(f"/movies/{show['movie']['id']}/reviews", json=bad, headers=show["ona"])
         assert res.status_code == 422, bad
@@ -185,8 +187,8 @@ def test_parallel_watchlist_adds_keep_one_copy(client, show, mongo_db):
 # Data export
 
 
-def test_export_has_profile_orders_reviews_and_watchlist(client, show, staff):
-    order = attend(client, show, staff, "A-1")
+def test_export_has_profile_orders_reviews_and_watchlist(client, show, staff, mongo_db):
+    order = attend(client, show, staff, mongo_db, "A-1")
     review(client, show, rating=9, text="Great")
     client.put(f"/users/me/watchlist/{show['movie']['id']}", headers=show["ona"])
 
