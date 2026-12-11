@@ -122,15 +122,19 @@ class OrderRepository(MongoRepository[Order]):
         return self.to_entity(doc) if doc else None
 
     async def scan_ticket(self, code: str, screening_id: ObjectId, now: datetime) -> Order | None:
-        """Mark a ticket scanned if it's for this screening, its order is paid and it isn't scanned yet.
+        """Mark a ticket scanned if it's for this screening, its order is paid, it isn't scanned yet
+        and the screening starts within 2 hours.
 
         Every condition is part of the one update that sets ``scanned_at``, so of two scans of
-        the same ticket at the same moment only one matches. None if nothing matched.
+        the same ticket at the same moment only one matches. The time condition is the exact
+        opposite of the refund's, so an order can't be both refunded and scanned, whatever the
+        timing. None if nothing matched.
         """
         doc = await self.collection.find_one_and_update(
             {
                 "screening_id": screening_id,
                 "status": PAID,
+                "screening_starts_at": {"$lte": now + REFUND_DEADLINE},
                 "tickets": {"$elemMatch": {"code": code, "scanned_at": None}},
             },
             # `$` is the ticket that $elemMatch found.

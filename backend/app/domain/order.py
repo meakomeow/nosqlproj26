@@ -18,7 +18,8 @@ from app.domain.errors import ValidationFailed
 from app.domain.screening import Screening
 
 MAX_TICKETS_PER_ORDER = 8
-# Refunds are allowed until this long before the screening starts.
+# Refunds are allowed until this long before the screening starts, and tickets can be scanned
+# only from then on, so a ticket that was let in can never be refunded.
 REFUND_DEADLINE = timedelta(hours=2)
 CENT = Decimal("0.01")
 
@@ -123,4 +124,5 @@ class Order:
         return next(t for t in self.tickets if t.code == code)
 
     def refund_deadline(self) -> datetime:
+        """When refunds close and scanning opens."""
         return self.screening_starts_at - REFUND_DEADLINE

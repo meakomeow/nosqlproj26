@@ -84,7 +84,7 @@ FastAPI app, MongoDB, Redis and ClickHouse in Docker Compose, `/health`, React s
 
 ### Step 7. Ticket scanning (FR8) (done)
 
-- Staff scan a QR code for a chosen screening. One conditional update marks the ticket scanned only if it belongs to that screening, the order is paid and it hasn't been scanned.
+- Staff scan a QR code for a chosen screening. One conditional update marks the ticket scanned only if it belongs to that screening, the order is paid, it hasn't been scanned and the screening starts within 2 hours (when refunds close).
 
 **Done when:** tests show a second scan and a scan for the wrong screening both get 409.
 
