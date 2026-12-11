@@ -80,113 +80,140 @@ parallel checkouts and inserts for one seat, and exactly one succeeds.
 
 Each entity is one collection. What is always read with its parent is embedded in it.
 
-```mermaid
-erDiagram
-    users {
-        ObjectId _id
-        string name
-        string surname
-        int birth_year
-        string email "unique"
-        string password_hash
-        string role "customer, staff, admin"
-        ObjectId[] watchlist "movie ids"
-        date created_at
-    }
-    cinemas {
-        ObjectId _id
-        string name "unique per city"
-        string city
-        string address
-        object opening_hours "open, close"
-        int version
-    }
-    halls {
-        ObjectId _id
-        ObjectId cinema_id
-        string name "unique per cinema"
-        string[] formats "2D, 3D, IMAX"
-        Row[] layout "embedded"
-        int version
-    }
-    Row {
-        string row "A, B, ..."
-        Seat[] seats "number, type"
-    }
-    movies {
-        ObjectId _id
-        string title
-        string[] genres
-        int duration_min
-        string age_rating
-        date release_date
-        string[] languages
-        CastMember[] cast "embedded"
-        string[] directors
-        int version
-    }
-    screenings {
-        ObjectId _id
-        ObjectId movie_id
-        ObjectId hall_id
-        ObjectId cinema_id "copied from the hall"
-        date starts_at
-        date ends_at
-        string format
-        string language
-        object prices "per seat type"
-        string status "scheduled, cancelled"
-        date[] slots "15-minute slots, unique per hall"
-        int version
-    }
-    orders {
-        ObjectId _id
-        ObjectId user_id
-        ObjectId screening_id
-        date screening_starts_at "copied, for the refund deadline"
-        Ticket[] tickets "1 to 8, embedded"
-        string promo_code
-        int discount_percent
-        decimal total
-        string status "paid, refunded"
-        date created_at
-    }
-    Ticket {
-        string code "unique, the QR code"
-        string seat "unique per screening while paid"
-        string seat_type
-        decimal price
-        date scanned_at
-    }
-    promo_codes {
-        ObjectId _id
-        string code "unique"
-        int discount_percent
-        date valid_from
-        date valid_to
-        int usage_limit
-        int used
-    }
-    reviews {
-        ObjectId _id
-        ObjectId user_id "unique with movie_id"
-        ObjectId movie_id
-        int rating "1 to 10"
-        string text
-        date created_at
-    }
+```dbml
+// Use DBML to define your database structure
+// Docs: https://dbml.dbdiagram.io/docs
 
-    cinemas ||--o{ halls : has
-    halls ||--|{ Row : "embeds"
-    halls ||--o{ screenings : "shows"
-    movies ||--o{ screenings : "is shown in"
-    screenings ||--o{ orders : "sold in"
-    users ||--o{ orders : places
-    orders ||--|{ Ticket : "embeds"
-    users ||--o{ reviews : writes
-    movies ||--o{ reviews : "is reviewed in"
-    users }o--o{ movies : "watchlist"
-    orders }o--o| promo_codes : "uses"
+Table users {
+  _id ObjectId [pk]
+  name string
+  surname string
+  birth_year int
+  email string [unique]
+  password_hash string
+  role string [note: 'customer, staff, admin']
+  watchlist "ObjectId[]" [note: 'movie ids']
+  created_at date
+}
+
+Table cinemas {
+  _id ObjectId [pk]
+  name string [note: 'unique per city']
+  city string
+  address string
+  opening_hours object [note: 'open, close']
+  version int
+
+  indexes {
+    (city, name) [unique]
+  }
+}
+
+Table halls {
+  _id ObjectId [pk]
+  cinema_id ObjectId
+  name string [note: 'unique per cinema']
+  formats "string[]" [note: '2D, 3D, IMAX']
+  layout "Row[]" [note: 'embedded']
+  version int
+
+  indexes {
+    (cinema_id, name) [unique]
+  }
+}
+
+Table Row {
+  row string [note: 'A, B, ...']
+  seats "Seat[]" [note: 'number, type']
+
+  Note: 'Embedded in halls.layout, not a collection'
+}
+
+Table movies {
+  _id ObjectId [pk]
+  title string
+  genres "string[]"
+  duration_min int
+  age_rating string
+  release_date date
+  languages "string[]"
+  cast "CastMember[]" [note: 'embedded']
+  directors "string[]"
+  version int
+}
+
+Table screenings {
+  _id ObjectId [pk]
+  movie_id ObjectId
+  hall_id ObjectId
+  cinema_id ObjectId [note: 'copied from the hall']
+  starts_at date
+  ends_at date
+  format string
+  language string
+  prices object [note: 'per seat type']
+  status string [note: 'scheduled, cancelled']
+  slots "date[]" [note: '15-minute slots, unique per hall']
+  version int
+}
+
+Table orders {
+  _id ObjectId [pk]
+  user_id ObjectId
+  screening_id ObjectId
+  screening_starts_at date [note: 'copied, for the refund deadline']
+  tickets "Ticket[]" [note: '1 to 8, embedded']
+  promo_code string
+  discount_percent int
+  total decimal
+  status string [note: 'paid, refunded']
+  created_at date
+}
+
+Table Ticket {
+  code string [unique, note: 'the QR code']
+  seat string [note: 'unique per screening while paid']
+  seat_type string
+  price decimal
+  scanned_at date
+
+  Note: 'Embedded in orders.tickets, not a collection'
+}
+
+Table promo_codes {
+  _id ObjectId [pk]
+  code string [unique]
+  discount_percent int
+  valid_from date
+  valid_to date
+  usage_limit int
+  used int
+}
+
+Table reviews {
+  _id ObjectId [pk]
+  user_id ObjectId
+  movie_id ObjectId
+  rating int [note: '1 to 10']
+  text string
+  created_at date
+
+  indexes {
+    (user_id, movie_id) [unique]
+  }
+}
+
+Ref: halls.cinema_id > cinemas._id
+Ref: Row.row > halls.layout // embedded
+Ref: screenings.hall_id > halls._id
+Ref: screenings.movie_id > movies._id
+Ref: orders.screening_id > screenings._id
+Ref: orders.user_id > users._id
+Ref: Ticket.code > orders.tickets // embedded
+Ref: reviews.user_id > users._id
+Ref: reviews.movie_id > movies._id
+Ref: users.watchlist <> movies._id
+Ref: orders.promo_code > promo_codes.code
 ```
 
 Indexes that enforce a rule (the others only speed up reads):
