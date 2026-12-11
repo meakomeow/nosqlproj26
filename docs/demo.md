@@ -39,8 +39,8 @@ A 10-minute talk: about 6 minutes of slides, then a 3–4 minute live demo that 
 | 3. Race | Terminal | Run the race test. | 50 holds of one seat: 1 × 201, 49 × 409. 50 checkouts: exactly one order. 50 direct inserts into MongoDB: 49 rejected by the unique index. *Every seat was sold exactly once.* |
 | 4. Checkout | A | Back on the seat page, type `WELCOME10`, press **Buy**. | My orders: the 10 % discount, QR codes, the refund deadline 2 hours before the start. |
 | 5. Scan | B: Scan tickets | Choose the screening, paste the ticket code from A (under its QR code), **Scan**. Scan it again. | First *Let in: seat …*, then *This ticket has already been scanned* (409). |
-| 6. Review | A | My orders shows an older visit with scanned tickets. Open that movie, give 9/10 and a sentence, **Post review**. | The review is first in the list, and the average rating updates: posting cleared the cached rating. |
-| 7. Reports | A: log out, log in as `admin@example.com` / `admin12345`, **Reports** | Switch **Last 7 / 30 / 90 days**, **By weekday** and **By hour**. | 3 months of seeded history from ClickHouse: revenue, occupancy, popular movies and genres, the funnel, seat types, audience by age and genre. |
+| 6. Review | A | The ticket scanned in step 5 counts as a visit. Open that movie, give 9/10 and a sentence, **Post review**. | The review is first in the list, and the average rating updates: posting cleared the cached rating. |
+| 7. Reports | A: log out, log in as `admin@example.com` / `admin12345`, **Reports** | Switch **Last 7 / 30 / 90 days**, **By weekday** and **By hour**. | The seeded week from ClickHouse: revenue, occupancy, popular movies and genres, the funnel, seat types, audience by age and genre. For 3 months of history, seed with `--reset --days-back 90`. |
 
 If there's time: **Search** and type `godfater`, `howls movng cas` or `amelie`: Elasticsearch finds *The Godfather*,
 *Howl's Moving Castle* and *Amélie* despite the typos, the unfinished word and the missing accent. `/docs` (Swagger) shows every endpoint with its error codes, and **Authorize**

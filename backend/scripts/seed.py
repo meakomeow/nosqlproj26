@@ -3,9 +3,10 @@
     docker compose exec backend python -m scripts.seed          # refuses if there is data already
     docker compose exec backend python -m scripts.seed --reset  # deletes everything first
 
-Creates 3 cinemas with 8 halls, 30 movies, screenings from 90 days ago to 14 days ahead,
-a few hundred customers, past and upcoming orders with tickets, reviews, promo codes, and the
-matching analytics events in ClickHouse, so every report has data.
+Creates 3 cinemas with 8 halls, 30 well-known movies that all open today, a week of screenings
+(today and the next 6 days), a few hundred customers, orders with tickets, promo codes, and the
+matching analytics events in ClickHouse. With --days-back N the movies open N days earlier and
+the past screenings get sold tickets and reviews, so the reports have history.
 
 Documents are built with the domain classes and saved through the repositories' ``to_document``,
 so they pass the same MongoDB validators as the API's own writes. The data is random but the
@@ -81,7 +82,7 @@ class Film:
     plot: str
 
 
-# The first 26 are already showing; the last 4 open in the next few days.
+# All of them open on the first day of the schedule.
 FILMS = [
     Film("The Godfather", 1972, ["crime", "drama"], 175, "N-16", ["en"], ["Francis Ford Coppola"],
          [("Marlon Brando", "Vito Corleone"), ("Al Pacino", "Michael Corleone"), ("James Caan", "Sonny Corleone")],
@@ -243,7 +244,7 @@ def prices_for(fmt: Format, starts_at: datetime) -> dict[SeatType, Decimal]:
     }
 
 
-def build_catalogue(plan: Plan, today: date) -> None:
+def build_catalogue(plan: Plan, first_day: date) -> None:
     for name, city, address, hall_names in CINEMAS:
         cinema = Cinema(
             id=ObjectId(), name=name, city=city, address=address, opening_hours=OpeningHours(open="10:00", close="01:00")
@@ -258,7 +259,7 @@ def build_catalogue(plan: Plan, today: date) -> None:
                 Hall(id=ObjectId(), cinema_id=cinema.id, name=hall_name, formats=formats, layout=make_layout(rows, per_row))
             )
 
-    for i, film in enumerate(FILMS):
+    for film in FILMS:
         # release_date is when the cinemas start screening it; the original year is in the description.
         movie = Movie(
             id=ObjectId(),
@@ -267,7 +268,7 @@ def build_catalogue(plan: Plan, today: date) -> None:
             genres=film.genres,
             duration_min=film.duration_min,
             age_rating=AgeRating(film.age_rating),
-            release_date=today - timedelta(days=rng.randint(0, 150)) if i < 26 else today + timedelta(days=rng.randint(1, 10)),
+            release_date=first_day,
             languages=film.languages,
             cast=[CastMember(name=name, character=character) for name, character in film.cast],
             directors=film.directors,
@@ -278,7 +279,11 @@ def build_catalogue(plan: Plan, today: date) -> None:
 
 
 def build_screenings(plan: Plan, first_day: date, last_day: date) -> None:
-    """Each hall plays films back to back from 10:00 until the last start at about 22:30."""
+    """Each hall plays films back to back from 10:00 until the last start at about 22:30.
+
+    Every film gets a screening before any film gets a second one; after that, popular films are picked more often.
+    """
+    not_yet_shown = list(plan.movies)
     day = first_day
     while day <= last_day:
         showing = [m for m in plan.movies if m.release_date <= day]
@@ -290,8 +295,13 @@ def build_screenings(plan: Plan, first_day: date, last_day: date) -> None:
                 start = cursor.replace(minute=0, second=0, microsecond=0) + timedelta(minutes=minutes)
                 if start > last_start:
                     break
-                weights = [plan.popularity[m.id] + 0.05 for m in showing]
-                movie = rng.choices(showing, weights)[0]
+                waiting = [m for m in not_yet_shown if m.release_date <= day]
+                if waiting:
+                    movie = waiting[0]
+                    not_yet_shown.remove(movie)
+                else:
+                    weights = [plan.popularity[m.id] + 0.05 for m in showing]
+                    movie = rng.choices(showing, weights)[0]
                 fmt = rng.choice(hall.formats)
                 screening = Screening.plan(
                     movie=movie,
@@ -568,7 +578,7 @@ async def main(reset: bool, users: int, days_back: int, days_ahead: int) -> None
 
         plan = Plan()
         print("Building demo data...")
-        build_catalogue(plan, today)
+        build_catalogue(plan, first_day)
         build_screenings(plan, first_day, last_day)
         build_users(plan, password_hash, local(first_day, 0), now, users)
         for user in plan.users:
@@ -607,7 +617,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Fill the database with demo data.")
     parser.add_argument("--reset", action="store_true", help="delete all existing data first")
     parser.add_argument("--users", type=int, default=300, help="how many customers (default 300)")
-    parser.add_argument("--days-back", type=int, default=90, help="days of past screenings and orders (default 90)")
-    parser.add_argument("--days-ahead", type=int, default=14, help="days of upcoming screenings (default 14)")
+    parser.add_argument("--days-back", type=int, default=0, help="days of past screenings and orders (default 0)")
+    parser.add_argument("--days-ahead", type=int, default=6, help="days of screenings after today (default 6)")
     args = parser.parse_args()
     asyncio.run(main(args.reset, args.users, args.days_back, args.days_ahead))
