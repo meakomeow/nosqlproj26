@@ -65,11 +65,117 @@ CINEMAS = [
     ("Baltic Cinema", "Klaipėda", "Taikos pr. 61", ["Hall 1", "Hall 2"]),
 ]
 
-GENRES = ["drama", "comedy", "action", "sci-fi", "thriller", "animation", "horror", "romance", "documentary", "family"]
-TITLE_A = ["Silent", "Northern", "Last", "Broken", "Golden", "Hidden", "Electric", "Paper", "Iron", "Wild",
-           "Midnight", "Glass", "Lost", "Crimson", "Quiet"]
-TITLE_B = ["Harbour", "Signal", "Orchard", "Frontier", "Lighthouse", "Kingdom", "Echo", "Garden", "Voyage", "Circuit",
-           "Winter", "River", "Station", "Mirror", "Horizon"]
+
+@dataclass(frozen=True)
+class Film:
+    """A well-known film the demo cinemas screen as a re-release."""
+
+    title: str
+    year: int
+    genres: list[str]
+    duration_min: int
+    age_rating: str
+    languages: list[str]
+    directors: list[str]
+    cast: list[tuple[str, str]]  # (actor, character)
+    plot: str
+
+
+# The first 26 are already showing; the last 4 open in the next few days.
+FILMS = [
+    Film("The Godfather", 1972, ["crime", "drama"], 175, "N-16", ["en"], ["Francis Ford Coppola"],
+         [("Marlon Brando", "Vito Corleone"), ("Al Pacino", "Michael Corleone"), ("James Caan", "Sonny Corleone")],
+         "The ageing head of a New York crime family hands his empire to his reluctant youngest son."),
+    Film("WALL-E", 2008, ["animation", "sci-fi", "family"], 98, "V", ["en"], ["Andrew Stanton"],
+         [("Ben Burtt", "WALL-E"), ("Elissa Knight", "EVE"), ("Jeff Garlin", "Captain McCrea")],
+         "A lonely trash-compacting robot left on an abandoned Earth follows a sleek probe into space."),
+    Film("Howl's Moving Castle", 2004, ["animation", "fantasy", "romance"], 119, "V", ["ja", "en"], ["Hayao Miyazaki"],
+         [("Chieko Baishō", "Sophie"), ("Takuya Kimura", "Howl"), ("Akihiro Miwa", "Witch of the Waste")],
+         "A young hatter cursed into an old woman finds shelter in the walking castle of a vain wizard."),
+    Film("Spirited Away", 2001, ["animation", "fantasy", "family"], 125, "V", ["ja", "en"], ["Hayao Miyazaki"],
+         [("Rumi Hiiragi", "Chihiro"), ("Miyu Irino", "Haku"), ("Mari Natsuki", "Yubaba")],
+         "A girl must work in a bathhouse for spirits to free her parents, who were turned into pigs."),
+    Film("The Shawshank Redemption", 1994, ["drama"], 142, "N-16", ["en"], ["Frank Darabont"],
+         [("Tim Robbins", "Andy Dufresne"), ("Morgan Freeman", "Red"), ("Bob Gunton", "Warden Norton")],
+         "A banker serving a life sentence for murder forms a lasting friendship and quietly plans his way out."),
+    Film("Pulp Fiction", 1994, ["crime", "thriller"], 154, "N-18", ["en"], ["Quentin Tarantino"],
+         [("John Travolta", "Vincent Vega"), ("Samuel L. Jackson", "Jules Winnfield"), ("Uma Thurman", "Mia Wallace")],
+         "Hitmen, a boxer and a pair of diner robbers cross paths in a story told out of order."),
+    Film("The Dark Knight", 2008, ["action", "crime", "drama"], 152, "N-13", ["en"], ["Christopher Nolan"],
+         [("Christian Bale", "Bruce Wayne"), ("Heath Ledger", "Joker"), ("Aaron Eckhart", "Harvey Dent")],
+         "Batman and Gotham's new district attorney face a criminal who wants to watch the city burn."),
+    Film("Inception", 2010, ["sci-fi", "action", "thriller"], 148, "N-13", ["en"], ["Christopher Nolan"],
+         [("Leonardo DiCaprio", "Cobb"), ("Joseph Gordon-Levitt", "Arthur"), ("Elliot Page", "Ariadne")],
+         "A thief who steals secrets from dreams is hired to plant an idea instead."),
+    Film("Interstellar", 2014, ["sci-fi", "drama", "adventure"], 169, "N-13", ["en"], ["Christopher Nolan"],
+         [("Matthew McConaughey", "Cooper"), ("Anne Hathaway", "Brand"), ("Jessica Chastain", "Murph")],
+         "With crops failing on Earth, a former pilot leads a mission through a wormhole to find a new home."),
+    Film("The Matrix", 1999, ["sci-fi", "action"], 136, "N-16", ["en"], ["Lana Wachowski", "Lilly Wachowski"],
+         [("Keanu Reeves", "Neo"), ("Laurence Fishburne", "Morpheus"), ("Carrie-Anne Moss", "Trinity")],
+         "A hacker learns that the world he knows is a simulation and joins the rebellion against its machines."),
+    Film("Forrest Gump", 1994, ["drama", "romance", "comedy"], 142, "N-13", ["en"], ["Robert Zemeckis"],
+         [("Tom Hanks", "Forrest Gump"), ("Robin Wright", "Jenny Curran"), ("Gary Sinise", "Lieutenant Dan")],
+         "A kind-hearted man from Alabama drifts through decades of American history, never forgetting his first love."),
+    Film("Toy Story", 1995, ["animation", "comedy", "family"], 81, "V", ["en"], ["John Lasseter"],
+         [("Tom Hanks", "Woody"), ("Tim Allen", "Buzz Lightyear"), ("Don Rickles", "Mr. Potato Head")],
+         "A cowboy doll's place as a boy's favourite toy is threatened by a flashy space ranger."),
+    Film("The Lion King", 1994, ["animation", "family", "drama"], 88, "V", ["en"], ["Roger Allers", "Rob Minkoff"],
+         [("Matthew Broderick", "Simba"), ("Jeremy Irons", "Scar"), ("James Earl Jones", "Mufasa")],
+         "A lion cub flees his kingdom after his father's death and must return to claim his place."),
+    Film("Back to the Future", 1985, ["sci-fi", "comedy", "adventure"], 116, "N-7", ["en"], ["Robert Zemeckis"],
+         [("Michael J. Fox", "Marty McFly"), ("Christopher Lloyd", "Doc Brown"), ("Lea Thompson", "Lorraine Baines")],
+         "A teenager sent thirty years into the past in a time-travelling car has to make sure his parents meet."),
+    Film("Jurassic Park", 1993, ["sci-fi", "adventure", "thriller"], 127, "N-13", ["en"], ["Steven Spielberg"],
+         [("Sam Neill", "Alan Grant"), ("Laura Dern", "Ellie Sattler"), ("Jeff Goldblum", "Ian Malcolm")],
+         "Scientists touring an island theme park of cloned dinosaurs are stranded when the power fails."),
+    Film("Titanic", 1997, ["romance", "drama"], 194, "N-13", ["en"], ["James Cameron"],
+         [("Leonardo DiCaprio", "Jack Dawson"), ("Kate Winslet", "Rose DeWitt Bukater"), ("Billy Zane", "Cal Hockley")],
+         "A penniless artist and an engaged young aristocrat fall in love aboard the doomed ocean liner."),
+    Film("The Lord of the Rings: The Fellowship of the Ring", 2001, ["fantasy", "adventure"], 178, "N-13", ["en"],
+         ["Peter Jackson"],
+         [("Elijah Wood", "Frodo Baggins"), ("Ian McKellen", "Gandalf"), ("Viggo Mortensen", "Aragorn")],
+         "A hobbit sets out with eight companions to destroy a ring that would give its maker power over Middle-earth."),
+    Film("Star Wars", 1977, ["sci-fi", "adventure", "action"], 121, "N-7", ["en"], ["George Lucas"],
+         [("Mark Hamill", "Luke Skywalker"), ("Harrison Ford", "Han Solo"), ("Carrie Fisher", "Princess Leia")],
+         "A farm boy, a smuggler and two droids set out to rescue a princess from the Empire's battle station."),
+    Film("Alien", 1979, ["horror", "sci-fi"], 117, "N-16", ["en"], ["Ridley Scott"],
+         [("Sigourney Weaver", "Ripley"), ("Tom Skerritt", "Dallas"), ("John Hurt", "Kane")],
+         "The crew of a space freighter answer a distress call and bring a deadly creature on board."),
+    Film("The Shining", 1980, ["horror", "thriller"], 146, "N-18", ["en"], ["Stanley Kubrick"],
+         [("Jack Nicholson", "Jack Torrance"), ("Shelley Duvall", "Wendy Torrance"), ("Danny Lloyd", "Danny Torrance")],
+         "A writer taking a winter job as caretaker of an isolated hotel slowly turns on his family."),
+    Film("Parasite", 2019, ["thriller", "drama", "comedy"], 132, "N-16", ["ko"], ["Bong Joon-ho"],
+         [("Song Kang-ho", "Kim Ki-taek"), ("Choi Woo-shik", "Kim Ki-woo"), ("Park So-dam", "Kim Ki-jung")],
+         "A poor family talks its way, one member at a time, into jobs in a wealthy household."),
+    Film("Amélie", 2001, ["romance", "comedy"], 122, "N-13", ["fr"], ["Jean-Pierre Jeunet"],
+         [("Audrey Tautou", "Amélie Poulain"), ("Mathieu Kassovitz", "Nino Quincampoix"), ("Rufus", "Raphaël Poulain")],
+         "A shy Parisian waitress secretly arranges small happinesses for the people around her."),
+    Film("Gladiator", 2000, ["action", "drama", "adventure"], 155, "N-16", ["en"], ["Ridley Scott"],
+         [("Russell Crowe", "Maximus"), ("Joaquin Phoenix", "Commodus"), ("Connie Nielsen", "Lucilla")],
+         "A betrayed Roman general, sold into slavery, fights his way through the arena towards the emperor."),
+    Film("Up", 2009, ["animation", "adventure", "comedy"], 96, "V", ["en"], ["Pete Docter"],
+         [("Ed Asner", "Carl Fredricksen"), ("Jordan Nagai", "Russell"), ("Christopher Plummer", "Charles Muntz")],
+         "An old widower ties thousands of balloons to his house and flies to South America, with a stowaway scout."),
+    Film("Finding Nemo", 2003, ["animation", "family", "comedy"], 100, "V", ["en"], ["Andrew Stanton"],
+         [("Albert Brooks", "Marlin"), ("Ellen DeGeneres", "Dory"), ("Alexander Gould", "Nemo")],
+         "An anxious clownfish crosses the ocean with a forgetful friend to find his captured son."),
+    Film("My Neighbor Totoro", 1988, ["animation", "fantasy", "family"], 86, "V", ["ja", "en"], ["Hayao Miyazaki"],
+         [("Noriko Hidaka", "Satsuki"), ("Chika Sakamoto", "Mei"), ("Hitoshi Takagi", "Totoro")],
+         "Two sisters who move to the countryside befriend the gentle forest spirits living nearby."),
+    Film("Princess Mononoke", 1997, ["animation", "fantasy", "adventure"], 134, "N-13", ["ja", "en"],
+         ["Hayao Miyazaki"],
+         [("Yōji Matsuda", "Ashitaka"), ("Yuriko Ishida", "San"), ("Yūko Tanaka", "Lady Eboshi")],
+         "A cursed prince is caught in a war between the gods of the forest and an iron-making town."),
+    Film("Fight Club", 1999, ["drama", "thriller"], 139, "N-18", ["en"], ["David Fincher"],
+         [("Edward Norton", "The Narrator"), ("Brad Pitt", "Tyler Durden"), ("Helena Bonham Carter", "Marla Singer")],
+         "An insomniac office worker and a soap salesman start an underground fighting club that grows out of control."),
+    Film("Schindler's List", 1993, ["drama", "war"], 195, "N-16", ["en"], ["Steven Spielberg"],
+         [("Liam Neeson", "Oskar Schindler"), ("Ben Kingsley", "Itzhak Stern"), ("Ralph Fiennes", "Amon Göth")],
+         "A German industrialist saves more than a thousand Jewish workers during the Holocaust."),
+    Film("Casablanca", 1942, ["romance", "drama", "war"], 102, "N-7", ["en"], ["Michael Curtiz"],
+         [("Humphrey Bogart", "Rick Blaine"), ("Ingrid Bergman", "Ilsa Lund"), ("Paul Henreid", "Victor Laszlo")],
+         "A cynical nightclub owner in wartime Morocco meets the woman who left him, now married to a resistance leader."),
+]
 FIRST = ["Jonas", "Ona", "Lukas", "Ieva", "Matas", "Austėja", "Paulius", "Gabija", "Tomas", "Emilija", "Karolis",
          "Urtė", "Domas", "Kamilė", "Mantas", "Rūta", "Andrius", "Greta", "Darius", "Simona"]
 LAST = ["Kazlauskas", "Petrauskas", "Jankauskas", "Stankevičius", "Vasiliauskas", "Žukauskas", "Butkus", "Paulauskas",
@@ -152,22 +258,19 @@ def build_catalogue(plan: Plan, today: date) -> None:
                 Hall(id=ObjectId(), cinema_id=cinema.id, name=hall_name, formats=formats, layout=make_layout(rows, per_row))
             )
 
-    titles = rng.sample([f"{a} {b}" for a in TITLE_A for b in TITLE_B], 30)
-    for i, title in enumerate(titles):
-        genres = rng.sample(GENRES, rng.choice([1, 2, 2, 3]))
+    for i, film in enumerate(FILMS):
+        # release_date is when the cinemas start screening it; the original year is in the description.
         movie = Movie(
             id=ObjectId(),
-            title=title,
-            description=f"{title} is a {' and '.join(genres)} film made for this demo.",
-            genres=genres,
-            duration_min=rng.randint(85, 165),
-            age_rating=rng.choice(list(AgeRating)),
+            title=film.title,
+            description=f"{film.plot} ({film.year})",
+            genres=film.genres,
+            duration_min=film.duration_min,
+            age_rating=AgeRating(film.age_rating),
             release_date=today - timedelta(days=rng.randint(0, 150)) if i < 26 else today + timedelta(days=rng.randint(1, 10)),
-            languages=["en"] if rng.random() < 0.7 else ["en", "lt"],
-            cast=[
-                CastMember(name=f"{rng.choice(FIRST)} {rng.choice(LAST)}", character=f"Role {n}") for n in range(1, 4)
-            ],
-            directors=[f"{rng.choice(FIRST)} {rng.choice(LAST)}"],
+            languages=film.languages,
+            cast=[CastMember(name=name, character=character) for name, character in film.cast],
+            directors=film.directors,
         )
         plan.movies.append(movie)
         plan.popularity[movie.id] = rng.betavariate(2, 3)
@@ -195,7 +298,7 @@ def build_screenings(plan: Plan, first_day: date, last_day: date) -> None:
                     hall=hall,
                     starts_at=start,
                     format=fmt,
-                    language="en",
+                    language=movie.languages[0],
                     subtitles="lt",
                     prices=prices_for(fmt, start),
                     now=start - timedelta(days=30),  # the domain only allows future starts

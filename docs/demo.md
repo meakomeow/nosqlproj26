@@ -42,8 +42,8 @@ A 10-minute talk: about 6 minutes of slides, then a 3–4 minute live demo that 
 | 6. Review | A | My orders shows an older visit with scanned tickets. Open that movie, give 9/10 and a sentence, **Post review**. | The review is first in the list, and the average rating updates: posting cleared the cached rating. |
 | 7. Reports | A: log out, log in as `admin@example.com` / `admin12345`, **Reports** | Switch **Last 7 / 30 / 90 days**, **By weekday** and **By hour**. | 3 months of seeded history from ClickHouse: revenue, occupancy, popular movies and genres, the funnel, seat types, audience by age and genre. |
 
-If there's time: **Search** and type `brokn rivr` or `glass hor`: Elasticsearch finds *Broken River*
-and *Glass Horizon* despite the typos and the unfinished word. `/docs` (Swagger) shows every endpoint with its error codes, and **Authorize**
+If there's time: **Search** and type `godfater`, `howls movng cas` or `amelie`: Elasticsearch finds *The Godfather*,
+*Howl's Moving Castle* and *Amélie* despite the typos, the unfinished word and the missing accent. `/docs` (Swagger) shows every endpoint with its error codes, and **Authorize**
 with a token from `POST /auth/login` lets the audience try one.
 
 ## If something goes wrong
