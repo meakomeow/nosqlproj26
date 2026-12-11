@@ -197,7 +197,7 @@ def test_conversion_funnel(client, show, clickhouse):
 def test_ticket_prices_and_seat_mix(client, show, clickhouse):
     known = seed_events(client, show, clickhouse)
     body = report(client, show, "ticket-prices", **known["range"])
-    assert (body["tickets"], body["average_price"]) == (10, "9.00")  # 90.00 for 10 tickets bought
+    assert (body["orders"], body["tickets"], body["average_order_total"]) == (3, 10, "30.00")  # 90.00 in 3 orders
     assert [(s["seat_type"], s["tickets"], s["percent"]) for s in body["seat_types"]] == [
         ("standard", 9, 90.0),
         ("vip", 1, 10.0),

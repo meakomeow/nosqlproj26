@@ -46,7 +46,7 @@ Each entity is one collection. Data that is always read together with its parent
   - occupancy (% of seats sold) by screening, hall, weekday and time of day
   - most popular movies and genres
   - a conversion funnel: movie view → seat hold → purchase, including the share of holds that never became a purchase
-  - average ticket price and the mix of seat types sold
+  - average order total and the mix of seat types sold
   - audience by age group and genre
   - new user registrations by period
 

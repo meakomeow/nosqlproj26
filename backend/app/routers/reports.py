@@ -133,11 +133,11 @@ async def funnel(
     )
 
 
-@router.get("/ticket-prices", summary="Average ticket price and seat types sold", responses=RESPONSES)
+@router.get("/ticket-prices", summary="Average order total and seat types sold", responses=RESPONSES)
 async def ticket_prices(
     response: Response, _: Admin, reports: Reports, cache: Cache, date_from: From = None, date_to: To = None
 ) -> TicketPriceReport:
-    """Average price of a sold ticket and the mix of seat types sold."""
+    """Average total of an order (refunds not subtracted) and the mix of seat types sold."""
     start, end = days(reports, date_from, date_to)
     return await cached(
         response, cache, f"ticket-prices:{start}:{end}", TicketPriceReport, lambda: reports.ticket_prices(start, end)

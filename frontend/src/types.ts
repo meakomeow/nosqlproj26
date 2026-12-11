@@ -106,8 +106,9 @@ export type FunnelReport = Range & {
   abandoned_percent: number
 }
 export type TicketPriceReport = Range & {
+  orders: number
   tickets: number
-  average_price: string | null
+  average_order_total: string | null
   seat_types: { seat_type: string; tickets: number; percent: number }[]
 }
 export type AudienceReport = Range & { rows: { age_group: string; genre: string; tickets: number }[] }

@@ -91,8 +91,9 @@ class SeatTypeShare(BaseModel):
 
 
 class TicketPriceReport(Range):
+    orders: int
     tickets: int
-    average_price: Decimal | None
+    average_order_total: Decimal | None
     seat_types: list[SeatTypeShare]
 
 
